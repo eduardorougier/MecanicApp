@@ -1263,6 +1263,8 @@
               <button type="submit" class="btn btn-primary">Guardar Integraciones Google</button>
             </div>
           </div>
+
+          <div id="cloud-diag-box" class="hidden" style="border-radius:10px; padding:10px 12px; font-size:12.5px; line-height:1.45;"></div>
         </form>
 
         <!-- 4. RESGUARDO DE DATOS (JSON) -->
@@ -2125,7 +2127,14 @@
         '      var ssDb = getSS_(data.sheetId);',
         '      saveFullDB_(ssDb, data.db || {});',
         '      if (data.incomeRows && data.incomeRows.length) appendIncomeRows_(ssDb, data.incomeRows);',
-        '      return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: "sync_db" }))',
+        '      return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: "sync_db", sheetName: ssDb.getName(), vehicles: (data.db && data.db.vehicles ? data.db.vehicles.length : 0) }))',
+        '        .setMimeType(ContentService.MimeType.JSON);',
+        '    }',
+        '    if (data.action === "log_income" || data.action === "sync_all_income") {',
+        '      var ssInc = getSS_(data.sheetId);',
+        '      var rows = data.action === "sync_all_income" ? (data.rows || []) : [data.row];',
+        '      var added = appendIncomeRows_(ssInc, rows);',
+        '      return ContentService.createTextOutput(JSON.stringify({ ok: true, mode: "sheets", sheetName: ssInc.getName(), added: added }))',
         '        .setMimeType(ContentService.MimeType.JSON);',
         '    }',
         '    if (data.action === "log_income" || data.action === "sync_all_income") {',
@@ -2689,7 +2698,7 @@
         const sheetId = extractSheetIdFromUrl(cfg.gsheetUrl);
         fetch(cfg.gasWebhookUrl, {
           method: 'POST',
-          mode: 'no-cors',
+          redirect: 'follow',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'log_income',
@@ -2698,6 +2707,63 @@
           })
         }).catch(function () { /* silent */ });
         return true;
+      }
+
+      function showCloudDiag(type, htmlMsg) {
+        const box = document.getElementById('cloud-diag-box');
+        if (!box) return;
+        box.classList.remove('hidden');
+        if (type === 'ok') {
+          box.style.background = 'var(--green-bg)';
+          box.style.border = '1px solid var(--green-border)';
+          box.style.color = 'var(--green-text)';
+        } else if (type === 'error') {
+          box.style.background = 'var(--red-bg)';
+          box.style.border = '1px solid var(--red-border)';
+          box.style.color = 'var(--red-text)';
+        } else {
+          box.style.background = 'var(--blue-bg)';
+          box.style.border = '1px solid var(--blue-border)';
+          box.style.color = 'var(--blue-text)';
+        }
+        box.innerHTML = htmlMsg;
+      }
+
+      function syncGoogleInputsToConfig() {
+        const whEl = document.getElementById('cfg-gas-webhook');
+        const shEl = document.getElementById('cfg-gsheet-url');
+        const gcEl = document.getElementById('cfg-gcal-embed');
+        if (!whEl || !shEl || !gcEl) return StorageService.getConfig();
+        const cur = StorageService.getConfig();
+        const wh = whEl.value.trim();
+        const sh = shEl.value.trim();
+        const gc = gcEl.value.trim();
+        if (wh !== (cur.gasWebhookUrl || '') || sh !== (cur.gsheetUrl || '') || gc !== (cur.gcalEmbedUrl || '')) {
+          return StorageService.saveConfig({ gasWebhookUrl: wh, gsheetUrl: sh, gcalEmbedUrl: gc }, true);
+        }
+        return cur;
+      }
+
+      function postToAppsScript(webhookUrl, payload) {
+        return fetch(webhookUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        }).then(function (res) {
+          return res.text().then(function (txt) {
+            try {
+              return JSON.parse(txt);
+            } catch (err) {
+              throw new Error('Google devolvió una página HTML en vez de JSON. Revisá que en Apps Script esté implementado con "Quién tiene acceso: Cualquier usuario" y creá una "Nueva versión".');
+            }
+          });
+        }).catch(function (err) {
+          if (err && String(err.message || '').indexOf('Failed to fetch') >= 0) {
+            throw new Error('No se pudo conectar con Apps Script (bloqueo de red o permisos). Verificá que la URL termine en /exec y que "Quién tiene acceso" sea "Cualquier usuario".');
+          }
+          throw err;
+        });
       }
 
       /* =========================================================
@@ -2725,14 +2791,19 @@
         }
 
         function pushNow(showFeedback) {
+          if (showFeedback) syncGoogleInputsToConfig();
           const db = StorageService.load();
           const cfg = db.config || {};
           if (!cfg.gasWebhookUrl) {
-            if (showFeedback) showToast('Configurá primero el Webhook de Google Apps Script en Mi Taller', 'error');
+            if (showFeedback) {
+              showCloudDiag('error', '❌ Falta la <strong>URL del Webhook de Google Apps Script</strong> (/exec).');
+              showToast('Configurá primero el Webhook de Google Apps Script en Mi Taller', 'error');
+            }
             return;
           }
           const sheetId = extractSheetIdFromUrl(cfg.gsheetUrl);
           setSyncBtnState('☁️ Subiendo...', true);
+          if (showFeedback) showCloudDiag('info', '⏳ Subiendo vehículos, trabajos, turnos, ingresos y configuración a Google Sheets...');
 
           // Incluir toda la configuración (nombre, dirección, tema, color y logo)
           const cleanConfig = Object.assign({}, cfg, {
@@ -2750,19 +2821,26 @@
             incomeRows: collectAllIncomeRows(db)
           };
 
-          fetch(cfg.gasWebhookUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify(payload)
-          }).then(function () {
-            setSyncBtnState('☁️ Sync ✓', false);
-            if (showFeedback) showToast('Base de datos completa subida a Google Sheets', 'success');
-            setTimeout(function () { setSyncBtnState('☁️ Sync', false); }, 2500);
-          }).catch(function () {
-            setSyncBtnState('☁️ Error', false);
-            if (showFeedback) showToast('No se pudo subir a Google Sheets. Verificá tu conexión.', 'error');
-          });
+          postToAppsScript(cfg.gasWebhookUrl, payload)
+            .then(function (data) {
+              if (!data || !data.ok) {
+                throw new Error((data && data.error) || 'Respuesta inesperada de Apps Script.');
+              }
+              setSyncBtnState('☁️ Sync ✓', false);
+              if (showFeedback) {
+                const shLabel = data.sheetName ? (' en <strong>' + esc(data.sheetName) + '</strong>') : '';
+                showCloudDiag('ok', '✓ <strong>Sincronización exitosa' + shLabel + '.</strong> Se guardaron ' + (db.vehicles || []).length + ' vehículos, ' + (db.turnos || []).length + ' turnos y tu configuración.');
+                showToast('Base de datos subida a Google Sheets', 'success');
+              }
+              setTimeout(function () { setSyncBtnState('☁️ Sync', false); }, 2500);
+            })
+            .catch(function (err) {
+              setSyncBtnState('☁️ Error', false);
+              if (showFeedback) {
+                showCloudDiag('error', '❌ <strong>Error al subir a Sheets:</strong> ' + esc(err.message || String(err)));
+                showToast('Error al subir a Google Sheets (ver detalle abajo)', 'error');
+              }
+            });
         }
 
         function schedulePush() {
@@ -2775,31 +2853,51 @@
         }
 
         function pullNow(silent) {
+          if (!silent) syncGoogleInputsToConfig();
           const cfg = StorageService.getConfig();
           if (!cfg || !cfg.gasWebhookUrl) {
-            if (!silent) showToast('Configurá primero el Webhook de Google Apps Script en Mi Taller', 'error');
+            if (!silent) {
+              showCloudDiag('error', '❌ Falta la <strong>URL del Webhook de Google Apps Script</strong> (/exec).');
+              showToast('Configurá primero el Webhook de Google Apps Script en Mi Taller', 'error');
+            }
             return;
           }
           if (isPulling) return;
           isPulling = true;
           setSyncBtnState('☁️ Cargando...', true);
+          if (!silent) showCloudDiag('info', '⏳ Leyendo datos desde Google Sheets...');
 
           const sheetId = extractSheetIdFromUrl(cfg.gsheetUrl);
           const sep = cfg.gasWebhookUrl.indexOf('?') >= 0 ? '&' : '?';
           const url = cfg.gasWebhookUrl + sep + 'action=get_db' + (sheetId ? ('&sheetId=' + encodeURIComponent(sheetId)) : '') + '&t=' + Date.now();
 
-          fetch(url, { method: 'GET' })
-            .then(function (res) { return res.json(); })
+          fetch(url, { method: 'GET', redirect: 'follow' })
+            .then(function (res) {
+              return res.text().then(function (txt) {
+                try {
+                  return JSON.parse(txt);
+                } catch (err) {
+                  throw new Error('Google devolvió HTML en vez de JSON. Revisá que el Apps Script tenga el código actualizado (con doGet) e implementado para "Cualquier usuario".');
+                }
+              });
+            })
             .then(function (data) {
               isPulling = false;
               if (!data || !data.ok) {
                 setSyncBtnState('☁️ Error', false);
-                if (!silent) showToast('Error al leer Google Sheets: ' + ((data && data.error) || 'revisá el script'), 'error');
+                const msg = (data && data.error) || 'revisá el script';
+                if (!silent) {
+                  showCloudDiag('error', '❌ <strong>Error al leer Google Sheets:</strong> ' + esc(msg));
+                  showToast('Error al leer Google Sheets', 'error');
+                }
                 return;
               }
               if (data.empty || !data.db) {
                 setSyncBtnState('☁️ Sync', false);
-                if (!silent) showToast('Tu Google Sheet todavía no tiene vehículos. Tocá "Subir todo a Sheets" primero.', 'error');
+                if (!silent) {
+                  showCloudDiag('info', 'ℹ️ La conexión funciona, pero el Sheet todavía está vacío. Tocá <strong>⬆️ Subir todo a Sheets</strong> para crear las pestañas.');
+                  showToast('Tu Google Sheet está vacío. Tocá "Subir todo a Sheets" primero.', 'error');
+                }
                 return;
               }
 
@@ -2828,13 +2926,19 @@
 
               renderAll();
               setSyncBtnState('☁️ Sync ✓', false);
-              if (!silent) showToast('Datos actualizados desde Google Sheets (' + (data.db.vehicles || []).length + ' vehículos)', 'success');
+              if (!silent) {
+                showCloudDiag('ok', '✓ <strong>Datos descargados correctamente:</strong> ' + (data.db.vehicles || []).length + ' vehículos y ' + (data.db.turnos || []).length + ' turnos.');
+                showToast('Datos actualizados desde Google Sheets (' + (data.db.vehicles || []).length + ' vehículos)', 'success');
+              }
               setTimeout(function () { setSyncBtnState('☁️ Sync', false); }, 2500);
             })
-            .catch(function () {
+            .catch(function (err) {
               isPulling = false;
               setSyncBtnState('☁️ Sync', false);
-              if (!silent) showToast('No se pudo leer el Sheet. Asegurate de actualizar e implementar el nuevo Apps Script (con doGet).', 'error');
+              if (!silent) {
+                showCloudDiag('error', '❌ <strong>No se pudo leer el Sheet:</strong> ' + esc((err && err.message) || 'Verificá permisos de implementación en Apps Script.'));
+                showToast('No se pudo leer el Sheet (ver detalle abajo)', 'error');
+              }
             });
         }
 
@@ -4365,38 +4469,73 @@
           }
 
           if (action === 'test-gsheet-webhook') {
-            const webhookUrl = document.getElementById('cfg-gas-webhook').value.trim();
-            const sheetUrl = document.getElementById('cfg-gsheet-url').value.trim();
+            const cfgNow = syncGoogleInputsToConfig();
+            const webhookUrl = cfgNow.gasWebhookUrl;
+            const sheetUrl = cfgNow.gsheetUrl;
             if (!webhookUrl) {
+              showCloudDiag('error', '❌ Primero pegá la URL del Webhook de Google Apps Script (/exec).');
               showToast('Primero pegá la URL del Webhook de Google Apps Script (/exec)', 'error');
               return;
             }
             const sheetId = extractSheetIdFromUrl(sheetUrl);
             const today = toISODate(new Date());
-            fetch(webhookUrl, {
-              method: 'POST',
-              mode: 'no-cors',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify({
-                action: 'log_income',
-                sheetId: sheetId,
-                row: {
-                  id: 'test_' + Date.now(),
-                  fecha: today,
-                  mes: today.slice(0, 7),
-                  patente: 'TEST 000',
-                  vehiculo: 'Prueba MecanicApp',
-                  dueno: StorageService.getConfig().nombre,
-                  categoria: 'Prueba',
-                  detalle: 'Verificación de conexión con Google Sheets',
-                  km: 0,
-                  monto: 0
-                }
-              })
-            }).then(function () {
-              showToast('Fila de prueba enviada. Revisá la pestaña "Ingresos" en tu Google Sheet.', 'success');
-            }).catch(function () {
-              showToast('No se pudo contactar el Webhook. Verificá la URL /exec.', 'error');
+            showCloudDiag('info', '⏳ Probando escritura en Google Sheets...');
+            postToAppsScript(webhookUrl, {
+              action: 'log_income',
+              sheetId: sheetId,
+              row: {
+                id: 'test_' + Date.now(),
+                fecha: today,
+                mes: today.slice(0, 7),
+                patente: 'TEST 000',
+                vehiculo: 'Prueba MecanicApp',
+                dueno: StorageService.getConfig().nombre,
+                categoria: 'Prueba',
+                detalle: 'Verificación de conexión con Google Sheets',
+                km: 0,
+                monto: 0
+              }
+            }).then(function (data) {
+              if (!data || !data.ok) throw new Error((data && data.error) || 'Respuesta inválida del script.');
+              const shName = data.sheetName ? (' ("' + esc(data.sheetName) + '")') : '';
+              showCloudDiag('ok', '✓ <strong>¡Conexión con Google Sheets funcionando!</strong> Se escribió una fila de prueba en la pestaña <strong>Ingresos</strong>' + shName + '.');
+              showToast('Fila de prueba escrita en Google Sheets', 'success');
+            }).catch(function (err) {
+              showCloudDiag('error', '❌ <strong>Error al probar Sheets:</strong> ' + esc(err.message || String(err)));
+              showToast('Falló la prueba de Sheets (ver detalle abajo)', 'error');
+            });
+            return;
+          }
+
+          if (action === 'test-gas-webhook') {
+            const cfgNow = syncGoogleInputsToConfig();
+            const embedUrl = cfgNow.gcalEmbedUrl;
+            const webhookUrl = cfgNow.gasWebhookUrl;
+            if (!webhookUrl) {
+              showCloudDiag('error', '❌ Primero pegá la URL del Webhook de Google Apps Script (/exec).');
+              showToast('Primero pegá la URL del Webhook de Google Apps Script (/exec)', 'error');
+              return;
+            }
+            const calId = extractCalendarIdFromEmbedUrl(embedUrl);
+            const now = new Date();
+            const start = new Date(now.getTime() + 5 * 60000);
+            const end = new Date(start.getTime() + 30 * 60000);
+            showCloudDiag('info', '⏳ Probando creación de evento en Google Calendar...');
+            postToAppsScript(webhookUrl, {
+              action: 'create_event',
+              calendarId: calId,
+              title: '[PRUEBA] MecanicApp - Verificación de Calendar',
+              startISO: start.toISOString(),
+              endISO: end.toISOString(),
+              description: 'Evento de prueba enviado desde MecanicApp.',
+              location: StorageService.getConfig().direccion || StorageService.getConfig().nombre
+            }).then(function (data) {
+              if (!data || !data.ok) throw new Error((data && data.error) || 'Respuesta inválida del script.');
+              showCloudDiag('ok', '✓ <strong>¡Evento creado en Google Calendar!</strong> Calendario: <strong>' + esc(data.calendar || 'Principal') + '</strong>.');
+              showToast('Evento de prueba creado en Google Calendar', 'success');
+            }).catch(function (err) {
+              showCloudDiag('error', '❌ <strong>Error al probar Calendar:</strong> ' + esc(err.message || String(err)));
+              showToast('Falló la prueba de Calendar (ver detalle abajo)', 'error');
             });
             return;
           }
