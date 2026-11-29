@@ -299,6 +299,13 @@
       box-shadow: inset 0 3px 0 #1d4ed8;
       padding-top: 6px;
     }
+    .plate-badge.plate-old {
+      background: #0f172a;
+      color: #f8fafc;
+      border: 2px solid #cbd5e1;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+      padding-top: 4px;
+    }
 
     /* Badges */
     .badge {
@@ -936,7 +943,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.0';
+      const APP_VERSION = '1.1';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1204,6 +1211,12 @@
 
       function formatPlateText(str) {
         return String(str || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      }
+
+      function getPlateBadgeClass(str) {
+        const clean = String(str || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+        if (/^[A-Z]{3}\d{3}$/.test(clean)) return 'plate-badge plate-old';
+        return 'plate-badge';
       }
 
       function cleanPhoneAR(raw) {
@@ -1984,7 +1997,7 @@
           const lastJob = jobs[0] || null;
           return '<div class="vehicle-card" data-action="open-detail" data-id="' + esc(v.id) + '">' +
             '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
-              '<span class="plate-badge">' + esc(formatPlateText(v.patente) || 'SIN PATENTE') + '</span>' +
+              '<span class="' + getPlateBadgeClass(v.patente) + '">' + esc(formatPlateText(v.patente) || 'SIN PATENTE') + '</span>' +
               (pends.length ? ('<span class="badge badge-amber">⚠️ ' + pends.length + ' pendiente' + (pends.length > 1 ? 's' : '') + '</span>') : '') +
             '</div>' +
             '<div>' +
@@ -2055,7 +2068,7 @@
             '<div style="display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap;">' +
               '<div>' +
                 '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;">' +
-                  '<span class="plate-badge">' + esc(formatPlateText(v.patente) || 'SIN PATENTE') + '</span>' +
+                  '<span class="' + getPlateBadgeClass(v.patente) + '">' + esc(formatPlateText(v.patente) || 'SIN PATENTE') + '</span>' +
                   (v.km ? ('<span class="badge badge-accent">🛣️ ' + formatNumber(v.km) + ' km</span>') : '') +
                   (totalSpent > 0 ? ('<span class="badge badge-green">💰 Invertido: ' + formatMoney(totalSpent) + '</span>') : '') +
                 '</div>' +
