@@ -1,13 +1,12 @@
 {
-  "name": "MecanicApp — Taller Mecánico Peque",
-  "short_name": "Taller Mecánico Pe",
-  "description": "Historia clínica vehicular, agenda de turnos y control de ingresos para talleres mecánicos.",
+  "name": "MecanicApp",
+  "short_name": "MecanicApp",
+  "description": "Historia Clínica Vehicular y Gestión de Taller",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0B1120",
-  "theme_color": "#0E7490",
+  "background_color": "#000000",
+  "theme_color": "#0b0f14",
   "icons": [
     {
       "src": "./icon-192.png",
