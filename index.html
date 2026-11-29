@@ -2752,6 +2752,7 @@
       }
 
       function syncGoogleInputsToConfig() {
+        if (State.tab !== 'taller') return StorageService.getConfig();
         const whEl = document.getElementById('cfg-gas-webhook');
         const shEl = document.getElementById('cfg-gsheet-url');
         const gcEl = document.getElementById('cfg-gcal-embed');
@@ -2793,6 +2794,9 @@
          ========================================================= */
       const CloudSync = (function () {
         let pushTimer = null;
+        let isPushing = false;
+        let needsRepush = false;
+        let lastPushAt = 0;
         let isPulling = false;
         let lastPullAt = 0;
 
@@ -2814,6 +2818,10 @@
         }
 
         function pushNow(showFeedback) {
+          if (pushTimer) {
+            clearTimeout(pushTimer);
+            pushTimer = null;
+          }
           if (showFeedback) syncGoogleInputsToConfig();
           const db = StorageService.load();
           const cfg = db.config || {};
@@ -2824,8 +2832,14 @@
             }
             return;
           }
+          if (isPushing) {
+            needsRepush = true;
+            return;
+          }
+          isPushing = true;
+          needsRepush = false;
           const sheetId = extractSheetIdFromUrl(cfg.gsheetUrl);
-          setSyncBtnState('☁️ Subiendo...', true);
+          setSyncBtnState('☁️ Guardando...', true);
           if (showFeedback) showCloudDiag('info', '⏳ Subiendo vehículos, trabajos, turnos, ingresos y configuración a Google Sheets...');
 
           // Incluir toda la configuración (nombre, dirección, tema, color y logo)
@@ -2846,10 +2860,17 @@
 
           postToAppsScript(cfg.gasWebhookUrl, payload)
             .then(function (data) {
+              isPushing = false;
               if (!data || !data.ok) {
                 throw new Error((data && data.error) || 'Respuesta inesperada de Apps Script.');
               }
-              setSyncBtnState('☁️ Sync ✓', false);
+              lastPushAt = Date.now();
+              if (needsRepush) {
+                needsRepush = false;
+                pushNow(false);
+                return;
+              }
+              setSyncBtnState('☁️ Guardado ✓', false);
               if (showFeedback) {
                 const shLabel = data.sheetName ? (' en <strong>' + esc(data.sheetName) + '</strong>') : '';
                 showCloudDiag('ok', '✓ <strong>Sincronización exitosa' + shLabel + '.</strong> Se guardaron ' + (db.vehicles || []).length + ' vehículos, ' + (db.turnos || []).length + ' turnos y tu configuración.');
@@ -2858,21 +2879,25 @@
               setTimeout(function () { setSyncBtnState('☁️ Sync', false); }, 2500);
             })
             .catch(function (err) {
+              isPushing = false;
+              needsRepush = false;
               setSyncBtnState('☁️ Error', false);
+              const errMsg = err.message || String(err);
               if (showFeedback) {
-                showCloudDiag('error', '❌ <strong>Error al subir a Sheets:</strong> ' + esc(err.message || String(err)));
-                showToast('Error al subir a Google Sheets (ver detalle abajo)', 'error');
+                showCloudDiag('error', '❌ <strong>Error al subir a Sheets:</strong> ' + esc(errMsg));
               }
+              showToast('Error al sincronizar con Sheets: ' + errMsg, 'error');
             });
         }
 
-        function schedulePush() {
+        function schedulePush(delayMs) {
           const cfg = StorageService.getConfig();
           if (!cfg || !cfg.gasWebhookUrl) return;
           if (pushTimer) clearTimeout(pushTimer);
           pushTimer = setTimeout(function () {
+            pushTimer = null;
             pushNow(false);
-          }, 700);
+          }, typeof delayMs === 'number' ? delayMs : 250);
         }
 
         function pullNow(silent) {
@@ -2883,6 +2908,10 @@
               showCloudDiag('error', '❌ Falta la <strong>URL del Webhook de Google Apps Script</strong> (/exec).');
               showToast('Configurá primero el Webhook de Google Apps Script en Mi Taller', 'error');
             }
+            return;
+          }
+          if (isPushing || pushTimer || needsRepush) {
+            if (!silent) showToast('Esperá un segundo a que termine de guardarse en Sheets...', 'info');
             return;
           }
           if (isPulling) return;
@@ -2969,6 +2998,8 @@
         function pullIfStale() {
           const cfg = StorageService.getConfig();
           if (!cfg || !cfg.gasWebhookUrl) return;
+          if (isPushing || pushTimer || needsRepush) return;
+          if (Date.now() - lastPushAt < 12000) return;
           if (Date.now() - lastPullAt < 15000) return;
           const anyModalOpen = !!document.querySelector('.modal-backdrop:not(.hidden)');
           if (anyModalOpen) return;
@@ -4288,10 +4319,11 @@
               if (!dataUrl || dataUrl.indexOf('data:image/webp') !== 0) {
                 dataUrl = canvas.toDataURL('image/png');
               }
-              StorageService.saveConfig({ logoDataUrl: dataUrl });
+              StorageService.saveConfig({ logoDataUrl: dataUrl }, true);
               renderHeader();
               renderTallerConfig();
-              showToast('Logo actualizado y listo para sincronizar', 'success');
+              CloudSync.pushNow(false);
+              showToast('Logo actualizado' + (StorageService.getConfig().gasWebhookUrl ? ' — guardando en Sheets...' : ''), 'success');
             };
             img.onerror = function () {
               showToast('No se pudo leer la imagen seleccionada', 'error');
@@ -4366,28 +4398,30 @@
         // Guardar datos del taller
         document.getElementById('form-taller-datos').addEventListener('submit', function (e) {
           e.preventDefault();
-          StorageService.saveConfig({
+          const savedCfg = StorageService.saveConfig({
             nombre: document.getElementById('cfg-nombre').value.trim() || 'Taller Mecánico',
             telefono: document.getElementById('cfg-telefono').value.trim(),
             direccion: document.getElementById('cfg-direccion').value.trim(),
             email: document.getElementById('cfg-email').value.trim()
-          });
+          }, true);
           renderHeader();
           renderTallerConfig();
-          showToast('Datos del taller guardados', 'success');
+          CloudSync.pushNow(false);
+          showToast('Datos del taller guardados' + (savedCfg.gasWebhookUrl ? ' — guardando en Sheets...' : ''), 'success');
         });
 
         // Guardar integraciones Google
         document.getElementById('form-taller-gcal').addEventListener('submit', function (e) {
           e.preventDefault();
-          StorageService.saveConfig({
+          const savedCfg = StorageService.saveConfig({
             gcalEmbedUrl: document.getElementById('cfg-gcal-embed').value.trim(),
             gsheetUrl: document.getElementById('cfg-gsheet-url').value.trim(),
             gasWebhookUrl: document.getElementById('cfg-gas-webhook').value.trim()
-          });
+          }, true);
           renderHeader();
           renderTallerConfig();
-          showToast('Integraciones Google guardadas', 'success');
+          CloudSync.pushNow(false);
+          showToast('Integraciones Google guardadas' + (savedCfg.gasWebhookUrl ? ' — guardando en Sheets...' : ''), 'success');
         });
 
         // Guardar vehículo
@@ -4642,17 +4676,20 @@
           } else if (action === 'sync-ingresos-sheet') {
             CloudSync.pushNow(true);
           } else if (action === 'set-theme') {
-            StorageService.saveConfig({ theme: el.getAttribute('data-theme') || 'dark' });
+            StorageService.saveConfig({ theme: el.getAttribute('data-theme') || 'dark' }, true);
             renderHeader();
             renderTallerConfig();
+            CloudSync.pushNow(false);
           } else if (action === 'set-accent') {
-            StorageService.saveConfig({ accentColor: normalizeHex(el.getAttribute('data-hex')) });
+            StorageService.saveConfig({ accentColor: normalizeHex(el.getAttribute('data-hex')) }, true);
             renderHeader();
             renderTallerConfig();
+            CloudSync.pushNow(false);
           } else if (action === 'remove-logo') {
-            StorageService.saveConfig({ logoDataUrl: '' });
+            StorageService.saveConfig({ logoDataUrl: '' }, true);
             renderHeader();
             renderTallerConfig();
+            CloudSync.pushNow(false);
             showToast('Logo quitado', 'success');
           } else if (action === 'copy-gas-code') {
             if (copyTextToClipboard(GAS_SCRIPT_LINES.join('\n'))) {
@@ -4722,11 +4759,12 @@
             const baseUrl = window.location.href.split('?')[0].split('#')[0];
             const params = new URLSearchParams();
             params.set('webhook', cfg.gasWebhookUrl);
-            if (cfg.gsheetUrl) params.set('sheet', cfg.gsheetUrl);
+            const sheetParam = extractSheetIdFromUrl(cfg.gsheetUrl) || cfg.gsheetUrl;
+            if (sheetParam) params.set('sheet', sheetParam);
             const magicUrl = baseUrl + '?' + params.toString();
-            if (copyTextToClipboard(magicUrl)) {
-              showToast('Link mágico copiado. ¡Pasalo por WhatsApp al otro dispositivo!', 'success');
-            }
+            const copied = copyTextToClipboard(magicUrl);
+            showCloudDiag('ok', '🔗 <strong>Link Mágico listo:</strong><br /><input type="text" readonly class="input mono" style="margin-top:6px; font-size:11.5px; padding:6px 8px;" value="' + esc(magicUrl) + '" onclick="this.select()" />');
+            showToast(copied ? 'Link mágico copiado. ¡Pasalo por WhatsApp al otro dispositivo!' : 'Link mágico generado (copialo del recuadro de abajo)', 'success');
           } else if (action === 'export-sync-config') {
             const cfg = syncGoogleInputsToConfig();
             if (!cfg.gasWebhookUrl) {
@@ -4806,7 +4844,8 @@
 
         // Detectar parámetros de vinculación rápida en la URL
         try {
-          const params = new URLSearchParams(window.location.search);
+          const queryStr = window.location.search || (window.location.hash.indexOf('webhook=') >= 0 ? ('?' + window.location.hash.replace(/^#/, '')) : '');
+          const params = new URLSearchParams(queryStr);
           const wh = params.get('webhook');
           const sh = params.get('sheet');
           if (wh) {
@@ -4815,7 +4854,7 @@
               gsheetUrl: sh ? sh.trim() : StorageService.getConfig().gsheetUrl
             }, true);
             if (window.history && window.history.replaceState) {
-              window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+              window.history.replaceState({}, document.title, window.location.pathname);
             }
             renderAll();
             showToast('Dispositivo vinculado. Descargando datos desde Google Sheets...', 'success');
