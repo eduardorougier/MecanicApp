@@ -879,6 +879,7 @@
        * 1. CONSTANTES, LOGO OFICIAL Y COLORES
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
+      const ADMIN_PIN = '1342';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1332,7 +1333,8 @@
         syncStatus: 'idle', // 'idle' | 'saving' | 'saved' | 'pulling' | 'error'
         lastDiag: null,
         magicLinkVisible: '',
-        confirmCallback: null
+        confirmCallback: null,
+        adminUnlocked: false
       };
 
       function applyThemeAndAccent(cfg) {
@@ -2436,63 +2438,93 @@
               '</div>' +
             '</div>' +
 
-            /* 3. Sincronización en la Nube */
+            /* 3. Vincular otro dispositivo (siempre visible) */
             '<div class="card">' +
-              '<div class="card-header">' +
-                '<div><h3 class="card-title">3. Sincronización en la Nube (Google Sheets, Gmail y Calendar)</h3><p class="card-sub">Los cambios se guardan solos al editar y se descargan al abrir en otro dispositivo</p></div>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="open-gas-modal">📜 Ver código de Apps Script</button>' +
-              '</div>' +
-              '<form id="form-taller-gcal" style="display:flex; flex-direction:column; gap:12px;">' +
-                '<div class="field"><label for="cfg-gas-url">URL del Webhook de Google Apps Script (termina en /exec)</label><input class="input" id="cfg-gas-url" value="' + esc(cfg.gasWebhookUrl || '') + '" placeholder="https://script.google.com/macros/s/.../exec" /></div>' +
-                '<div class="form-grid">' +
-                  '<div class="field"><label for="cfg-gsheet-url">URL o ID de Google Sheet</label><input class="input" id="cfg-gsheet-url" value="' + esc(cfg.gsheetUrl || '') + '" placeholder="https://docs.google.com/spreadsheets/d/..." /></div>' +
-                  '<div class="field"><label for="cfg-gcal-id">ID de Google Calendar</label><input class="input" id="cfg-gcal-id" value="' + esc(cfg.gcalId || 'primary') + '" placeholder="primary o email@gmail.com" /></div>' +
-                '</div>' +
-                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                  '<button type="submit" class="btn btn-primary">💾 Guardar Integraciones Google</button>' +
-                  '<button type="button" class="btn btn-secondary" data-action="test-sheets">📊 Probar Sheets</button>' +
-                  '<button type="button" class="btn btn-secondary" data-action="push-sheets">⬆️ Subir todo a Sheets</button>' +
-                  '<button type="button" class="btn btn-secondary" data-action="pull-sheets">⬇️ Traer desde Sheets</button>' +
-                '</div>' +
-              '</form>' +
-              '<div id="sync-diag-box" class="diag-box ' + (diag ? diag.kind : '') + '" style="margin-top:12px;' + (diag ? '' : 'display:none;') + '">' +
-                (diag ? esc('[' + diag.at + '] ' + diag.msg) : '') +
-              '</div>' +
-
-              /* Vinculación en 1 paso */
-              '<div class="subbox" style="margin-top:14px;">' +
-                '<div class="subbox-title">⚡ Vincular otro celular o compu en 1 paso</div>' +
-                '<div style="font-size:13px; color:var(--text-muted);">Enviá este <strong>Link Mágico</strong> por WhatsApp para configurar otro dispositivo automáticamente sin copiar links a mano.</div>' +
-                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                  '<button type="button" class="btn btn-primary btn-sm" data-action="copy-magic-link">🔗 Copiar Link Mágico</button>' +
-                  '<button type="button" class="btn btn-secondary btn-sm" data-action="download-link-file">📄 Descargar archivo de vinculación</button>' +
-                  '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">⚡ Cargar archivo de vinculación<input type="file" id="input-link-file" accept=".json" class="hidden" /></label>' +
-                '</div>' +
-                (UIState.magicLinkVisible
-                  ? '<div style="margin-top:6px;"><label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Enlace listo para copiar:</label><input class="input" readonly value="' + esc(UIState.magicLinkVisible) + '" onclick="this.select()" style="font-size:12px;" /></div>'
-                  : '') +
-              '</div>' +
-            '</div>' +
-
-            /* 4. Respaldo local */
-            '<div class="card">' +
-              '<div class="card-header"><div><h3 class="card-title">4. Respaldo Local (JSON)</h3><p class="card-sub">Exportá o restaurá una copia de seguridad completa en tu dispositivo</p></div></div>' +
-              '<div style="display:flex; gap:10px; flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="export-json">💾 Exportar respaldo JSON</button>' +
-                '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">📂 Importar respaldo JSON<input type="file" id="input-import-json" accept=".json" class="hidden" /></label>' +
-              '</div>' +
-            '</div>' +
-
-            /* 5. Instalar en Celulares (PWA) */
-            '<div class="card">' +
-              '<div class="card-header"><div><h3 class="card-title">5. Instalar en Celulares (App PWA en GitHub Pages)</h3><p class="card-sub">Subí estos 4 archivos junto a tu <code>index.html</code> para que se instale como <strong>MecanicApp</strong> con el ícono oficial</p></div></div>' +
+              '<div class="card-header"><div><h3 class="card-title">3. Vincular otro celular o compu</h3><p class="card-sub">Compartí el Link Mágico por WhatsApp para configurar otro dispositivo automáticamente</p></div></div>' +
               '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-manifest">📄 manifest.json</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-sw">⚙️ sw.js</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-icon-192">🖼️ icon-192.png</button>' +
-                '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-icon-512">🖼️ icon-512.png</button>' +
+                '<button type="button" class="btn btn-primary btn-sm" data-action="copy-magic-link">🔗 Copiar Link Mágico</button>' +
               '</div>' +
+              (UIState.magicLinkVisible
+                ? '<div style="margin-top:10px;"><label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Enlace listo para compartir:</label><input class="input" readonly value="' + esc(UIState.magicLinkVisible) + '" onclick="this.select()" style="font-size:12px;" /></div>'
+                : '') +
             '</div>' +
+
+            /* 4. Zona protegida con PIN (Administrador / Soporte) */
+            (!UIState.adminUnlocked
+              ? (
+                '<div class="card" style="border-style:dashed;">' +
+                  '<div class="card-header" style="margin-bottom:10px;">' +
+                    '<div>' +
+                      '<h3 class="card-title">🔒 Configuración Avanzada (Soporte)</h3>' +
+                      '<p class="card-sub">Integraciones de Google, respaldos locales y archivos PWA protegidos con PIN para evitar cambios accidentales.</p>' +
+                    '</div>' +
+                  '</div>' +
+                  '<form id="form-admin-pin" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">' +
+                    '<input class="input" id="admin-pin-input" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="PIN (4 dígitos)" style="max-width:165px; letter-spacing:0.25em; font-weight:700; text-align:center;" required />' +
+                    '<button type="submit" class="btn btn-secondary btn-sm">🔓 Desbloquear</button>' +
+                  '</form>' +
+                '</div>'
+              )
+              : (
+                '<div class="card" style="border-color:var(--accent); background:var(--accent-soft); padding:12px 16px;">' +
+                  '<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">' +
+                    '<div style="font-size:13.5px; font-weight:700; color:var(--accent-text);">🔓 Modo Administrador desbloqueado</div>' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="lock-admin">🔒 Volver a bloquear</button>' +
+                  '</div>' +
+                '</div>' +
+
+                /* Sincronización en la Nube */
+                '<div class="card">' +
+                  '<div class="card-header">' +
+                    '<div><h3 class="card-title">4. Sincronización en la Nube (Google Sheets, Gmail y Calendar)</h3><p class="card-sub">Los cambios se guardan solos al editar y se descargan al abrir en otro dispositivo</p></div>' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="open-gas-modal">📜 Ver código de Apps Script</button>' +
+                  '</div>' +
+                  '<form id="form-taller-gcal" style="display:flex; flex-direction:column; gap:12px;">' +
+                    '<div class="field"><label for="cfg-gas-url">URL del Webhook de Google Apps Script (termina en /exec)</label><input class="input" id="cfg-gas-url" value="' + esc(cfg.gasWebhookUrl || '') + '" placeholder="https://script.google.com/macros/s/.../exec" /></div>' +
+                    '<div class="form-grid">' +
+                      '<div class="field"><label for="cfg-gsheet-url">URL o ID de Google Sheet</label><input class="input" id="cfg-gsheet-url" value="' + esc(cfg.gsheetUrl || '') + '" placeholder="https://docs.google.com/spreadsheets/d/..." /></div>' +
+                      '<div class="field"><label for="cfg-gcal-id">ID de Google Calendar</label><input class="input" id="cfg-gcal-id" value="' + esc(cfg.gcalId || 'primary') + '" placeholder="primary o email@gmail.com" /></div>' +
+                    '</div>' +
+                    '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                      '<button type="submit" class="btn btn-primary">💾 Guardar Integraciones Google</button>' +
+                      '<button type="button" class="btn btn-secondary" data-action="test-sheets">📊 Probar Sheets</button>' +
+                      '<button type="button" class="btn btn-secondary" data-action="push-sheets">⬆️ Subir todo a Sheets</button>' +
+                      '<button type="button" class="btn btn-secondary" data-action="pull-sheets">⬇️ Traer desde Sheets</button>' +
+                    '</div>' +
+                  '</form>' +
+                  '<div id="sync-diag-box" class="diag-box ' + (diag ? diag.kind : '') + '" style="margin-top:12px;' + (diag ? '' : 'display:none;') + '">' +
+                    (diag ? esc('[' + diag.at + '] ' + diag.msg) : '') +
+                  '</div>' +
+                  '<div class="subbox" style="margin-top:14px;">' +
+                    '<div class="subbox-title">📄 Archivo de vinculación rápida</div>' +
+                    '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                      '<button type="button" class="btn btn-secondary btn-sm" data-action="download-link-file">📄 Descargar archivo de vinculación</button>' +
+                      '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">⚡ Cargar archivo de vinculación<input type="file" id="input-link-file" accept=".json" class="hidden" /></label>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>' +
+
+                /* Respaldo local */
+                '<div class="card">' +
+                  '<div class="card-header"><div><h3 class="card-title">5. Respaldo Local (JSON)</h3><p class="card-sub">Exportá o restaurá una copia de seguridad completa en tu dispositivo</p></div></div>' +
+                  '<div style="display:flex; gap:10px; flex-wrap:wrap;">' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="export-json">💾 Exportar respaldo JSON</button>' +
+                    '<label class="btn btn-secondary btn-sm" style="cursor:pointer;">📂 Importar respaldo JSON<input type="file" id="input-import-json" accept=".json" class="hidden" /></label>' +
+                  '</div>' +
+                '</div>' +
+
+                /* Instalar en Celulares (PWA) */
+                '<div class="card">' +
+                  '<div class="card-header"><div><h3 class="card-title">6. Instalar en Celulares (App PWA en GitHub Pages)</h3><p class="card-sub">Subí estos 4 archivos junto a tu <code>index.html</code> para que se instale como <strong>MecanicApp</strong> con el ícono oficial</p></div></div>' +
+                  '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-manifest">📄 manifest.json</button>' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-sw">⚙️ sw.js</button>' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-icon-192">🖼️ icon-192.png</button>' +
+                    '<button type="button" class="btn btn-secondary btn-sm" data-action="dl-icon-512">🖼️ icon-512.png</button>' +
+                  '</div>' +
+                '</div>'
+              )
+            ) +
 
             /* Footer de marca y autor */
             '<div class="author-footer">' +
@@ -2849,6 +2881,10 @@
             PWAManager.downloadIconPng(192);
           } else if (action === 'dl-icon-512') {
             PWAManager.downloadIconPng(512);
+          } else if (action === 'lock-admin') {
+            UIState.adminUnlocked = false;
+            renderAll();
+            showToast('🔒 Configuración avanzada bloqueada', 'info');
           }
         });
 
@@ -2973,90 +3009,17 @@
               gcalId: document.getElementById('cfg-gcal-id').value.trim() || 'primary'
             }, { skipSync: true });
             showToast('Integraciones Google guardadas', 'success');
-          }
-        });
-
-        // Submit Vehículo
-        document.getElementById('form-vehicle').addEventListener('submit', function (e) {
-          e.preventDefault();
-          const saved = StorageService.saveVehicle({
-            id: document.getElementById('v-id').value.trim(),
-            patente: formatPlateText(document.getElementById('v-patente').value),
-            km: Number(document.getElementById('v-km').value) || 0,
-            marca: document.getElementById('v-marca').value.trim(),
-            modelo: document.getElementById('v-modelo').value.trim(),
-            anio: document.getElementById('v-anio').value.trim(),
-            dueno: document.getElementById('v-dueno').value.trim(),
-            telefono: document.getElementById('v-tel').value.trim(),
-            ownerEmail: document.getElementById('v-email').value.trim(),
-            notas: document.getElementById('v-notas').value.trim()
-          });
-          closeModal('modal-vehicle');
-          UIState.selectedVehicleId = saved.id;
-          UIState.view = 'detail';
-          renderAll();
-          showToast('Vehículo guardado', 'success');
-        });
-
-        // Submit Trabajo (Registrar / Editar)
-        document.getElementById('form-work').addEventListener('submit', function (e) {
-          e.preventDefault();
-          const vid = document.getElementById('w-vehicle-id').value;
-          const jobId = document.getElementById('w-job-id').value.trim();
-          const v = StorageService.getVehicleById(vid);
-          if (!v) return;
-
-          const hasService = document.getElementById('w-chk-service').checked;
-          const hasRepair = document.getElementById('w-chk-repair').checked;
-          if (!hasService && !hasRepair) {
-            showToast('Marcá al menos Service o Reparación', 'error');
-            return;
-          }
-
-          const filtros = [];
-          if (document.getElementById('w-f-aceite').checked) filtros.push('Aceite');
-          if (document.getElementById('w-f-aire').checked) filtros.push('Aire');
-          if (document.getElementById('w-f-comb').checked) filtros.push('Combustible');
-          if (document.getElementById('w-f-hab').checked) filtros.push('Habitáculo');
-
-          const jobPayload = {
-            fecha: document.getElementById('w-fecha').value || toISODate(new Date()),
-            km: Number(document.getElementById('w-km').value) || 0,
-            costo: Number(document.getElementById('w-costo').value) || 0,
-            hasService: hasService,
-            hasRepair: hasRepair,
-            aceite: hasService ? document.getElementById('w-aceite').value.trim() : '',
-            filtros: hasService ? filtros : [],
-            proxKm: hasService ? (Number(document.getElementById('w-prox-km').value) || 0) : 0,
-            proxFecha: hasService ? document.getElementById('w-prox-fecha').value : '',
-            repTitulo: hasRepair ? document.getElementById('w-rep-titulo').value.trim() : '',
-            repDetalle: hasRepair ? document.getElementById('w-rep-detalle').value.trim() : '',
-            repGarantia: hasRepair ? document.getElementById('w-rep-garantia').value.trim() : '',
-            notaCliente: document.getElementById('w-notify-note').value.trim()
-          };
-
-          const job = jobId
-            ? StorageService.updateJob(vid, jobId, jobPayload)
-            : StorageService.addJob(vid, jobPayload);
-
-          const cfg = StorageService.getConfig();
-          const updatedV = StorageService.getVehicleById(vid);
-          const notifyWsp = document.getElementById('w-notify-wsp').checked;
-          const notifyEmail = document.getElementById('w-notify-email').checked;
-          const includePrice = document.getElementById('w-notify-price').checked;
-
-          closeModal('modal-work');
-          renderAll();
-          showToast(jobId ? 'Trabajo actualizado' : 'Trabajo guardado en la historia clínica', 'success');
-
-          if (job && updatedV) {
-            const summaryText = buildJobSummaryText(updatedV, job, cfg, includePrice);
-            if (notifyEmail && updatedV.ownerEmail) {
-              CloudSync.sendEmail(updatedV.ownerEmail, 'Resumen de trabajo · ' + formatPlateText(updatedV.patente), summaryText);
-            }
-            if (notifyWsp && updatedV.telefono) {
-              const wspUrl = buildWhatsAppUrl(updatedV.telefono, summaryText);
-              if (wspUrl) window.open(wspUrl, '_blank', 'noopener,noreferrer');
+          } else if (e.target.id === 'form-admin-pin') {
+            e.preventDefault();
+            const pinInput = document.getElementById('admin-pin-input');
+            const val = pinInput ? pinInput.value.trim() : '';
+            if (val === ADMIN_PIN) {
+              UIState.adminUnlocked = true;
+              renderAll();
+              showToast('🔓 Configuración avanzada desbloqueada', 'success');
+            } else {
+              if (pinInput) { pinInput.value = ''; pinInput.focus(); }
+              showToast('PIN incorrecto', 'error');
             }
           }
         });
