@@ -1202,6 +1202,8 @@
           const skipSync = opts && opts.skipSync;
           const immediate = opts && opts.immediate;
           if (!skipSync && typeof CloudSync !== 'undefined') {
+            CloudSync.lastLocalEditAt = Date.now();
+            CloudSync.hasPendingPush = true;
             if (immediate) CloudSync.pushNow(true);
             else CloudSync.schedulePush();
           }
@@ -1228,7 +1230,7 @@
             const idx = db.vehicles.findIndex(function (v) { return v.id === cleanId; });
             if (idx >= 0) {
               db.vehicles[idx] = Object.assign({}, db.vehicles[idx], payload, { id: cleanId });
-              this.save(db);
+              this.save(db, { immediate: true });
               return db.vehicles[idx];
             }
           }
@@ -1245,13 +1247,13 @@
             jobs: []
           }, payload, { id: uid('veh') });
           db.vehicles.unshift(newVehicle);
-          this.save(db);
+          this.save(db, { immediate: true });
           return newVehicle;
         },
         deleteVehicle: function (id) {
           const db = this.load();
           db.vehicles = db.vehicles.filter(function (v) { return v.id !== id; });
-          this.save(db);
+          this.save(db, { immediate: true });
         },
         addJob: function (vehicleId, jobData) {
           const db = this.load();
@@ -1263,7 +1265,7 @@
           if (Number(job.km) > Number(v.km || 0)) {
             v.km = Number(job.km);
           }
-          this.save(db);
+          this.save(db, { immediate: true });
           return job;
         },
         updateJob: function (vehicleId, jobId, jobData) {
@@ -1276,7 +1278,7 @@
           if (Number(jobData.km) > Number(v.km || 0)) {
             v.km = Number(jobData.km);
           }
-          this.save(db);
+          this.save(db, { immediate: true });
           return v.jobs[idx];
         },
         deleteJob: function (vehicleId, jobId) {
@@ -1284,7 +1286,7 @@
           const v = db.vehicles.find(function (item) { return item.id === vehicleId; });
           if (!v || !Array.isArray(v.jobs)) return;
           v.jobs = v.jobs.filter(function (j) { return j.id !== jobId; });
-          this.save(db);
+          this.save(db, { immediate: true });
         },
         saveTurno: function (data) {
           const db = this.load();
@@ -1296,7 +1298,7 @@
             const idx = db.turnos.findIndex(function (t) { return t.id === cleanId; });
             if (idx >= 0) {
               db.turnos[idx] = Object.assign({}, db.turnos[idx], payload, { id: cleanId });
-              this.save(db);
+              this.save(db, { immediate: true });
               return db.turnos[idx];
             }
           }
@@ -1312,13 +1314,13 @@
             completado: false
           }, payload, { id: uid('tur') });
           db.turnos.push(turno);
-          this.save(db);
+          this.save(db, { immediate: true });
           return turno;
         },
         deleteTurno: function (id) {
           const db = this.load();
           db.turnos = db.turnos.filter(function (t) { return t.id !== id; });
-          this.save(db);
+          this.save(db, { immediate: true });
         }
       };
 
@@ -1604,6 +1606,9 @@
       const CloudSync = {
         pushTimer: null,
         isPushing: false,
+        hasPendingPush: false,
+        needsAnotherPush: false,
+        lastLocalEditAt: 0,
         lastPushAt: 0,
         lastPullAt: 0,
 
@@ -1642,10 +1647,11 @@
 
         schedulePush: function () {
           const self = this;
+          this.hasPendingPush = true;
           clearTimeout(this.pushTimer);
           this.pushTimer = setTimeout(function () {
             self.pushNow(true);
-          }, 700);
+          }, 300);
         },
 
         getConnection: function () {
@@ -1696,15 +1702,25 @@
 
         pushNow: function (silent) {
           const self = this;
+          clearTimeout(this.pushTimer);
+          this.pushTimer = null;
           const conn = this.getConnection();
           if (!conn.webhook || !conn.sheetId) {
+            this.hasPendingPush = false;
             if (!silent) {
               this.setDiag('err', 'Configurá primero el Webhook (/exec) y el Google Sheet.');
               showToast('Falta configurar Google Sheets', 'error');
             }
             return Promise.resolve(false);
           }
+          if (this.isPushing) {
+            this.needsAnotherPush = true;
+            this.hasPendingPush = true;
+            return Promise.resolve(true);
+          }
           this.isPushing = true;
+          this.hasPendingPush = true;
+          this.needsAnotherPush = false;
           this.setStatus('saving');
           const db = StorageService.load();
 
@@ -1727,8 +1743,13 @@
               }
               if (!data.ok) throw new Error(data.error || 'Error al guardar en Sheets');
               self.lastPushAt = Date.now();
+              if (self.needsAnotherPush) {
+                self.needsAnotherPush = false;
+                return self.pushNow(true);
+              }
+              self.hasPendingPush = false;
               self.setStatus('saved');
-              self.setDiag('ok', '✅ Datos y configuración guardados en "' + (data.sheetName || 'Google Sheets') + '".');
+              self.setDiag('ok', '✅ Datos y configuración guardados en "' + (data.sheetName || 'Google Sheets') + '" (' + (db.vehicles || []).length + ' vehículos).');
               if (!silent) showToast('Subido correctamente a Google Sheets', 'success');
               setTimeout(function () {
                 if (UIState.syncStatus === 'saved') self.setStatus('idle');
@@ -1737,15 +1758,20 @@
             })
             .catch(function (err) {
               self.isPushing = false;
+              self.hasPendingPush = false;
+              self.needsAnotherPush = false;
               self.setStatus('error');
               self.setDiag('err', '❌ Error al subir: ' + (err.message || 'Sin conexión'));
-              if (!silent) showToast('Error al subir a Sheets', 'error');
+              showToast('⚠️ Error al guardar en Sheets: ' + (err.message || 'Sin conexión'), 'error');
               return false;
             });
         },
 
         pullNow: function (silent) {
           const self = this;
+          if (silent && (this.isPushing || this.hasPendingPush)) {
+            return Promise.resolve(false);
+          }
           const conn = this.getConnection();
           if (!conn.webhook || !conn.sheetId) {
             if (!silent) {
@@ -1754,6 +1780,7 @@
             }
             return Promise.resolve(false);
           }
+          const pullStartedAt = Date.now();
           this.setStatus('pulling');
           const url = conn.webhook + '?action=get_all&sheetId=' + encodeURIComponent(conn.sheetId) + '&_t=' + Date.now();
           return fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' })
@@ -1764,6 +1791,11 @@
                 throw new Error('No se pudo leer el Sheet. Verificá permisos en Apps Script.');
               }
               if (!data.ok) throw new Error(data.error || 'Error al descargar');
+              // Evitar que una descarga en curso pise cambios locales recién guardados
+              if (self.isPushing || self.hasPendingPush || self.lastLocalEditAt > pullStartedAt) {
+                self.setStatus(self.isPushing ? 'saving' : 'idle');
+                return false;
+              }
               self.lastPullAt = Date.now();
               if (data.db && data.db.empty) {
                 self.setStatus('idle');
@@ -1803,9 +1835,10 @@
         },
 
         pullIfStale: function () {
-          if (this.isPushing) return;
-          if (Date.now() - this.lastPushAt < 5000) return;
-          if (Date.now() - this.lastPullAt < 10000) return;
+          if (this.isPushing || this.hasPendingPush) return;
+          if (Date.now() - this.lastLocalEditAt < 10000) return;
+          if (Date.now() - this.lastPushAt < 8000) return;
+          if (Date.now() - this.lastPullAt < 12000) return;
           const anyModalOpen = document.querySelector('.modal-backdrop:not(.hidden)');
           if (anyModalOpen) return;
           const active = document.activeElement;
