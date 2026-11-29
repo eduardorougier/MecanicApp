@@ -1185,6 +1185,14 @@
             </div>
           </div>
 
+          <div class="field">
+            <label for="cfg-welcome-msg">Mensaje de presentación por WhatsApp (clientes nuevos)</label>
+            <textarea id="cfg-welcome-msg" class="textarea" style="min-height:110px;" placeholder="Escribí el mensaje de bienvenida para nuevos clientes..."></textarea>
+            <div style="font-size:11.5px; color:var(--text-muted);">
+              Variables disponibles que se completan solas: <code class="mono">{dueno}</code>, <code class="mono">{vehiculo}</code>, <code class="mono">{patente}</code>, <code class="mono">{taller}</code> y <code class="mono">{direccion}</code>.
+            </div>
+          </div>
+
           <div style="display:flex; justify-content:flex-end;">
             <button type="submit" class="btn btn-primary">Guardar Datos del Taller</button>
           </div>
@@ -1377,6 +1385,17 @@
               <label for="v-telefono">WhatsApp / Teléfono *</label>
               <input id="v-telefono" type="tel" class="input" required placeholder="Ej: 1123344090" />
             </div>
+          </div>
+
+          <div id="v-welcome-box" style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:10px 12px;">
+            <div style="font-size:12px; color:var(--text-muted); flex:1 1 200px;">
+              <strong style="color:var(--text);">👋 Presentación por WhatsApp</strong><br />
+              Mandale un mensaje inicial para quedar agendados y contarle los servicios del taller.
+            </div>
+            <a id="btn-v-welcome-wsp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wsp btn-sm hidden">
+              👋 Enviar presentación
+            </a>
+            <span id="v-welcome-hint" style="font-size:11.5px; color:var(--text-muted);">Ingresá el teléfono para activar</span>
           </div>
 
           <div class="grid-2">
@@ -1821,16 +1840,30 @@
       function cleanPhoneAR(phone) {
         let digits = String(phone || '').replace(/\D/g, '');
         if (!digits) return '';
+        if (digits.startsWith('00')) digits = digits.slice(2);
+        if (digits.startsWith('549')) {
+          digits = digits.slice(3);
+        } else if (digits.startsWith('54')) {
+          digits = digits.slice(2);
+        }
         if (digits.startsWith('0')) digits = digits.slice(1);
-        if (digits.startsWith('549')) return digits;
-        if (digits.startsWith('54')) return '549' + digits.slice(2);
-        return '549' + digits;
+        // Si cargaron un celular local de Bs. As. empezando con 15 (ej: 15 2334-4090)
+        if (digits.length === 10 && digits.startsWith('15')) {
+          digits = '11' + digits.slice(2);
+        } else if (digits.length === 12 && digits.startsWith('1115')) {
+          digits = '11' + digits.slice(4);
+        } else if (digits.length === 12) {
+          // Código de área (2 a 4 dígitos) + 15 + número local
+          const m = digits.match(/^(\d{2,4})15(\d{6,8})$/);
+          if (m) digits = m[1] + m[2];
+        }
+        return digits ? ('549' + digits) : '';
       }
 
       function buildWhatsAppUrl(phone, text) {
         const clean = cleanPhoneAR(phone);
         if (!clean) return '#';
-        return 'https://api.whatsapp.com/send?phone=' + encodeURIComponent(clean) + '&text=' + encodeURIComponent(text);
+        return 'https://wa.me/' + clean + '?text=' + encodeURIComponent(String(text || ''));
       }
 
       function buildGmailUrl(to, subject, body) {
@@ -2027,6 +2060,7 @@
         '    ["direccion", cfg.direccion || ""],',
         '    ["telefono", cfg.telefono || ""],',
         '    ["email", cfg.email || ""],',
+        '    ["welcomeMsg", cfg.welcomeMsg || ""],',
         '    ["theme", cfg.theme || "dark"],',
         '    ["accentColor", cfg.accentColor || "#0E7490"],',
         '    ["gcalEmbedUrl", cfg.gcalEmbedUrl || ""],',
@@ -2181,6 +2215,7 @@
           direccion: 'Av. Tratado del Pilar 1420, Pilar, Bs. As.',
           telefono: '+54 9 11 5555-1234',
           email: '',
+          welcomeMsg: 'Hola {dueno}! Te escribimos desde {taller} para que te quede agendado nuestro WhatsApp.\n\nSomos un taller de electricidad y mecánica automotriz especializado en electrónica y diagnóstico.\n\nCualquier consulta, turno o revisión que necesites para tu {vehiculo}, escribime por acá. Estamos en {direccion}. Saludos!',
           logoDataUrl: '',
           theme: 'dark',
           accentColor: '#0E7490',
@@ -2583,6 +2618,28 @@
 
       function cleanTrailingPunctuation(str) {
         return String(str || '').trim().replace(/\.+$/, '');
+      }
+
+      function buildWelcomeMessage(vehicleLike, cfg) {
+        const defaults = getDefaultConfig();
+        const template = (cfg && cfg.welcomeMsg && cfg.welcomeMsg.trim()) ? cfg.welcomeMsg : defaults.welcomeMsg;
+        const dueno = (vehicleLike && vehicleLike.dueno && vehicleLike.dueno.trim()) ? vehicleLike.dueno.trim() : 'cliente';
+        const marcaModelo = ((vehicleLike && vehicleLike.marca ? vehicleLike.marca.trim() : '') + ' ' + (vehicleLike && vehicleLike.modelo ? vehicleLike.modelo.trim() : '')).trim();
+        const patente = (vehicleLike && vehicleLike.patente && vehicleLike.patente.trim()) ? formatPlateText(vehicleLike.patente) : '';
+        let vehiculoTxt = 'vehículo';
+        if (marcaModelo && patente) vehiculoTxt = marcaModelo + ' (' + patente + ')';
+        else if (marcaModelo) vehiculoTxt = marcaModelo;
+        else if (patente) vehiculoTxt = 'vehículo (' + patente + ')';
+
+        const taller = (cfg && cfg.nombre && cfg.nombre.trim()) ? cfg.nombre.trim() : defaults.nombre;
+        const direccion = cleanTrailingPunctuation(cfg && cfg.direccion) || 'nuestro taller';
+
+        return template
+          .replace(/\{dueno\}/gi, dueno)
+          .replace(/\{vehiculo\}/gi, vehiculoTxt)
+          .replace(/\{patente\}/gi, patente || 'tu vehículo')
+          .replace(/\{taller\}/gi, taller)
+          .replace(/\{direccion\}/gi, direccion);
       }
 
       function buildReadyMessage(vehicle, job, cfg, opts) {
@@ -3163,7 +3220,7 @@
             'self.addEventListener("fetch", function (e) {',
             '  if (e.request.method !== "GET") return;',
             '  const url = e.request.url || "";',
-            '  if (url.indexOf("script.google.com") >= 0 || url.indexOf("googleapis.com") >= 0) return;',
+            '  if (url.indexOf(self.location.origin) !== 0) return;',
             '  e.respondWith(',
             '    fetch(e.request).then(function (res) {',
             '      const copy = res.clone();',
@@ -3493,6 +3550,7 @@
 
         const totalGastado = jobs.reduce(function (acc, j) { return acc + (Number(j.costo) || 0); }, 0);
         const wspDirect = buildWhatsAppUrl(v.telefono, 'Hola ' + v.dueno + '! Te escribimos desde ' + cfg.nombre + ' por tu ' + v.marca + ' ' + v.modelo + ' (' + formatPlateText(v.patente) + ').');
+        const wspWelcome = buildWhatsAppUrl(v.telefono, buildWelcomeMessage(v, cfg));
 
         let html = '';
         html += '<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px;">';
@@ -3530,6 +3588,7 @@
         html += '    <button type="button" class="btn btn-primary" data-action="open-work-modal" data-id="' + esc(v.id) + '">+ Registrar Trabajo</button>';
         if (v.telefono) {
           html += '  <a href="' + esc(wspDirect) + '" target="_blank" rel="noopener noreferrer" class="btn btn-wsp">💬 WhatsApp al dueño</a>';
+          html += '  <a href="' + esc(wspWelcome) + '" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">👋 Enviar presentación</a>';
         }
         html += '  </div>';
         html += '</div>';
@@ -3924,6 +3983,8 @@
         document.getElementById('cfg-telefono').value = cfg.telefono || '';
         document.getElementById('cfg-direccion').value = cfg.direccion || '';
         document.getElementById('cfg-email').value = cfg.email || '';
+        const welcomeEl = document.getElementById('cfg-welcome-msg');
+        if (welcomeEl) welcomeEl.value = cfg.welcomeMsg || getDefaultConfig().welcomeMsg;
         document.getElementById('cfg-gcal-embed').value = cfg.gcalEmbedUrl || '';
         document.getElementById('cfg-gsheet-url').value = cfg.gsheetUrl || '';
         document.getElementById('cfg-gas-webhook').value = cfg.gasWebhookUrl || '';
@@ -3994,7 +4055,7 @@
       }
 
       /* =========================================================
-         8. MODALES & FORMULARIOS
+         8. MODALES (APERTURA, CIERRE, CONFIRMACIÓN)
          ========================================================= */
       function openModal(id) {
         const el = document.getElementById(id);
@@ -4007,10 +4068,34 @@
       }
 
       function openConfirm(title, message, onConfirm) {
-        document.getElementById('confirm-title').textContent = title;
-        document.getElementById('confirm-message').textContent = message;
+        document.getElementById('confirm-title').textContent = title || 'Confirmar acción';
+        document.getElementById('confirm-message').textContent = message || '¿Confirmás esta acción?';
         State.pendingConfirm = onConfirm;
         openModal('modal-confirm');
+      }
+
+      function updateVehicleWelcomeBtn() {
+        const btn = document.getElementById('btn-v-welcome-wsp');
+        const hint = document.getElementById('v-welcome-hint');
+        if (!btn || !hint) return;
+        const tel = (document.getElementById('v-telefono').value || '').trim();
+        const digits = tel.replace(/\D/g, '');
+        if (digits.length >= 6) {
+          const cfg = StorageService.getConfig();
+          const msg = buildWelcomeMessage({
+            dueno: document.getElementById('v-dueno').value,
+            marca: document.getElementById('v-marca').value,
+            modelo: document.getElementById('v-modelo').value,
+            patente: document.getElementById('v-patente').value
+          }, cfg);
+          btn.href = buildWhatsAppUrl(tel, msg);
+          btn.classList.remove('hidden');
+          hint.classList.add('hidden');
+        } else {
+          btn.href = '#';
+          btn.classList.add('hidden');
+          hint.classList.remove('hidden');
+        }
       }
 
       function openVehicleModal(vehicleId) {
@@ -4027,6 +4112,7 @@
         document.getElementById('v-telefono').value = v ? (v.telefono || '') : '';
         document.getElementById('v-email').value = v ? (v.ownerEmail || '') : '';
         document.getElementById('v-direccion').value = v ? (v.direccion || '') : '';
+        updateVehicleWelcomeBtn();
         openModal('modal-vehicle');
       }
 
@@ -4264,36 +4350,53 @@
           renderVehiclesView();
         });
 
-        // Hints de Calendar y Sheet
-        document.getElementById('cfg-gcal-embed').addEventListener('input', function (e) {
-          updateDetectedCalendarHint(e.target.value.trim());
+        // Actualizar enlace de presentación WhatsApp al cargar vehículo
+        ['v-telefono', 'v-dueno', 'v-marca', 'v-modelo', 'v-patente'].forEach(function (fieldId) {
+          const inp = document.getElementById(fieldId);
+          if (inp) {
+            inp.addEventListener('input', updateVehicleWelcomeBtn);
+            inp.addEventListener('change', updateVehicleWelcomeBtn);
+          }
         });
-        document.getElementById('cfg-gsheet-url').addEventListener('input', function (e) {
-          updateDetectedSheetHint(e.target.value.trim());
+        const btnVWelcome = document.getElementById('btn-v-welcome-wsp');
+        if (btnVWelcome) {
+          btnVWelcome.addEventListener('click', updateVehicleWelcomeBtn);
+        }
+
+        // Filtro de período en Ingresos
+        document.getElementById('ingresos-period-select').addEventListener('change', function (e) {
+          State.ingresosPeriod = e.target.value || '6m';
+          renderIngresosView();
         });
 
         // Selector de color personalizado
         document.getElementById('cfg-accent-picker').addEventListener('input', function (e) {
           const hex = normalizeHex(e.target.value);
           document.getElementById('cfg-accent-hex').value = hex;
-          StorageService.saveConfig({ accentColor: hex });
+          StorageService.saveConfig({ accentColor: hex }, true);
           renderHeader();
           renderTallerConfig();
+        });
+        document.getElementById('cfg-accent-picker').addEventListener('change', function () {
+          CloudSync.pushNow(false);
         });
         document.getElementById('cfg-accent-hex').addEventListener('change', function (e) {
           const hex = normalizeHex(e.target.value);
-          StorageService.saveConfig({ accentColor: hex });
+          StorageService.saveConfig({ accentColor: hex }, true);
           renderHeader();
           renderTallerConfig();
+          CloudSync.pushNow(false);
         });
 
-        // Selector de período en Ingresos
-        document.getElementById('ingresos-period-select').addEventListener('change', function (e) {
-          State.ingresosPeriod = e.target.value || '6m';
-          renderIngresosView();
+        // Hints dinámicos de Calendar y Sheet
+        document.getElementById('cfg-gcal-embed').addEventListener('input', function (e) {
+          updateDetectedCalendarHint(e.target.value);
+        });
+        document.getElementById('cfg-gsheet-url').addEventListener('input', function (e) {
+          updateDetectedSheetHint(e.target.value);
         });
 
-        // Carga y optimización de logo en Mi Taller
+        // Carga y compresión automática del logo del taller
         document.getElementById('cfg-logo-file').addEventListener('change', function (e) {
           const file = e.target.files && e.target.files[0];
           if (!file) return;
@@ -4301,10 +4404,14 @@
           reader.onload = function (ev) {
             const img = new Image();
             img.onload = function () {
-              const maxSide = 180;
-              const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
-              const w = Math.max(1, Math.round(img.width * scale));
-              const h = Math.max(1, Math.round(img.height * scale));
+              const maxSide = 256;
+              let w = img.width || maxSide;
+              let h = img.height || maxSide;
+              if (w > maxSide || h > maxSide) {
+                const ratio = Math.min(maxSide / w, maxSide / h);
+                w = Math.round(w * ratio);
+                h = Math.round(h * ratio);
+              }
               const canvas = document.createElement('canvas');
               canvas.width = w;
               canvas.height = h;
@@ -4314,7 +4421,7 @@
               try {
                 dataUrl = canvas.toDataURL('image/webp', 0.82);
               } catch (err) {
-                dataUrl = canvas.toDataURL('image/png');
+                dataUrl = '';
               }
               if (!dataUrl || dataUrl.indexOf('data:image/webp') !== 0) {
                 dataUrl = canvas.toDataURL('image/png');
@@ -4402,7 +4509,8 @@
             nombre: document.getElementById('cfg-nombre').value.trim() || 'Taller Mecánico',
             telefono: document.getElementById('cfg-telefono').value.trim(),
             direccion: document.getElementById('cfg-direccion').value.trim(),
-            email: document.getElementById('cfg-email').value.trim()
+            email: document.getElementById('cfg-email').value.trim(),
+            welcomeMsg: document.getElementById('cfg-welcome-msg').value.trim() || getDefaultConfig().welcomeMsg
           }, true);
           renderHeader();
           renderTallerConfig();
@@ -4649,8 +4757,12 @@
             State.turnosFilter = el.getAttribute('data-filter') || 'proximos';
             renderTurnosView();
           } else if (action === 'mark-reminded') {
-            StorageService.updateTurno(el.getAttribute('data-id'), { recordado: true });
-            renderTurnosView();
+            const turnoId = el.getAttribute('data-id');
+            // Esperar un instante para no cancelar la navegación del enlace <a href> de WhatsApp
+            setTimeout(function () {
+              StorageService.updateTurno(turnoId, { recordado: true });
+              renderTurnosView();
+            }, 250);
           } else if (action === 'download-ics') {
             const t = StorageService.getTurnos().find(function (x) { return x.id === el.getAttribute('data-id'); });
             const v = t && StorageService.getVehicleById(t.vehicleId);
