@@ -901,6 +901,7 @@
 
       const ACCENT_PALETTE = [
         { name: 'Teal MecanicApp', hex: '#06b6d4', hover: '#0891b2', text: '#67e8f9' },
+        { name: 'Petróleo', hex: '#005f73', hover: '#004857', text: '#5eead4' },
         { name: 'Azul Taller', hex: '#2563eb', hover: '#1d4ed8', text: '#93c5fd' },
         { name: 'Naranja Motor', hex: '#f97316', hover: '#ea580c', text: '#fdba74' },
         { name: 'Esmeralda', hex: '#10b981', hover: '#059669', text: '#6ee7b7' },
@@ -1671,8 +1672,8 @@
             return;
           }
           this.setDiag('info', 'Probando conexión con Google Sheets...');
-          const url = conn.webhook + '?action=ping&sheetId=' + encodeURIComponent(conn.sheetId);
-          fetch(url, { method: 'GET', redirect: 'follow' })
+          const url = conn.webhook + '?action=ping&sheetId=' + encodeURIComponent(conn.sheetId) + '&_t=' + Date.now();
+          fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' })
             .then(function (r) { return r.text(); })
             .then(function (txt) {
               let data;
@@ -1754,8 +1755,8 @@
             return Promise.resolve(false);
           }
           this.setStatus('pulling');
-          const url = conn.webhook + '?action=get_all&sheetId=' + encodeURIComponent(conn.sheetId);
-          return fetch(url, { method: 'GET', redirect: 'follow' })
+          const url = conn.webhook + '?action=get_all&sheetId=' + encodeURIComponent(conn.sheetId) + '&_t=' + Date.now();
+          return fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' })
             .then(function (r) { return r.text(); })
             .then(function (txt) {
               let data;
@@ -1803,10 +1804,12 @@
 
         pullIfStale: function () {
           if (this.isPushing) return;
-          if (Date.now() - this.lastPushAt < 6000) return;
-          if (Date.now() - this.lastPullAt < 15000) return;
+          if (Date.now() - this.lastPushAt < 5000) return;
+          if (Date.now() - this.lastPullAt < 10000) return;
           const anyModalOpen = document.querySelector('.modal-backdrop:not(.hidden)');
           if (anyModalOpen) return;
+          const active = document.activeElement;
+          if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
           const conn = this.getConnection();
           if (!conn.webhook || !conn.sheetId) return;
           this.pullNow(true);
@@ -2937,13 +2940,14 @@
                 const maxDim = 220;
                 const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
                 const canvas = document.createElement('canvas');
-                canvas.width = Math.round(img.width * scale);
-                canvas.height = Math.round(img.height * scale);
-                canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                canvas.width = Math.max(1, Math.round(img.width * scale));
+                canvas.height = Math.max(1, Math.round(img.height * scale));
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                 const dataUrl = canvas.toDataURL('image/png', 0.85);
                 StorageService.updateConfig({ logoDataUrl: dataUrl }, { immediate: true });
                 renderAll();
-                showToast('Logo actualizado y sincronizando...', 'success');
+                showToast('Logo actualizado y sincronizado', 'success');
               };
               img.src = ev.target.result;
             };
@@ -2955,13 +2959,12 @@
             reader.onload = function (ev) {
               try {
                 const parsed = JSON.parse(ev.target.result);
-                if (!parsed.gasWebhookUrl || !parsed.gsheetUrl) throw new Error('Archivo inválido');
-                StorageService.updateConfig({
-                  gasWebhookUrl: parsed.gasWebhookUrl,
-                  gsheetUrl: extractSheetId(parsed.gsheetUrl)
-                }, { skipSync: true });
+                const webhook = String(parsed.gasWebhookUrl || '').trim();
+                const sheetId = extractSheetId(parsed.gsheetUrl || '');
+                if (!webhook || !sheetId) throw new Error('Archivo inválido');
+                StorageService.updateConfig({ gasWebhookUrl: webhook, gsheetUrl: sheetId }, { skipSync: true });
                 renderAll();
-                showToast('Vinculación cargada. Descargando datos...', 'info');
+                showToast('⚡ Archivo de vinculación cargado. Descargando datos...', 'info');
                 CloudSync.pullNow(false);
               } catch (err) {
                 showToast('El archivo de vinculación no es válido', 'error');
@@ -2975,16 +2978,127 @@
             reader.onload = function (ev) {
               try {
                 const parsed = JSON.parse(ev.target.result);
-                if (!Array.isArray(parsed.vehicles)) throw new Error('Formato incorrecto');
+                if (!parsed || !Array.isArray(parsed.vehicles)) throw new Error('Formato inválido');
                 StorageService.save(parsed, { immediate: true });
                 applyThemeAndAccent(parsed.config || {});
                 renderAll();
                 showToast('Respaldo importado correctamente', 'success');
               } catch (err) {
-                showToast('Error al importar el JSON', 'error');
+                showToast('El archivo JSON no es un respaldo válido', 'error');
               }
             };
             reader.readAsText(file);
+          }
+        });
+
+        // Submit Vehículo
+        document.getElementById('form-vehicle').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const saved = StorageService.saveVehicle({
+            id: document.getElementById('v-id').value.trim(),
+            patente: formatPlateText(document.getElementById('v-patente').value),
+            km: Number(document.getElementById('v-km').value) || 0,
+            marca: document.getElementById('v-marca').value.trim(),
+            modelo: document.getElementById('v-modelo').value.trim(),
+            anio: document.getElementById('v-anio').value.trim(),
+            dueno: document.getElementById('v-dueno').value.trim(),
+            telefono: document.getElementById('v-tel').value.trim(),
+            ownerEmail: document.getElementById('v-email').value.trim(),
+            notas: document.getElementById('v-notas').value.trim()
+          });
+          closeModal('modal-vehicle');
+          if (UIState.view === 'detail' && saved) UIState.selectedVehicleId = saved.id;
+          renderAll();
+          showToast('Vehículo guardado', 'success');
+        });
+
+        // Submit Registrar / Editar Trabajo
+        document.getElementById('form-work').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const vid = document.getElementById('w-vehicle-id').value;
+          const jobId = document.getElementById('w-job-id').value.trim();
+          const v = StorageService.getVehicleById(vid);
+          if (!v) return;
+
+          const hasService = document.getElementById('w-chk-service').checked;
+          const hasRepair = document.getElementById('w-chk-repair').checked;
+          if (!hasService && !hasRepair) {
+            showToast('Marcá al menos Service o Reparación', 'error');
+            return;
+          }
+
+          const filtros = [];
+          if (document.getElementById('w-f-aceite').checked) filtros.push('Aceite');
+          if (document.getElementById('w-f-aire').checked) filtros.push('Aire');
+          if (document.getElementById('w-f-comb').checked) filtros.push('Combustible');
+          if (document.getElementById('w-f-hab').checked) filtros.push('Habitáculo');
+
+          const jobData = {
+            fecha: document.getElementById('w-fecha').value || toISODate(new Date()),
+            km: Number(document.getElementById('w-km').value) || 0,
+            costo: Number(document.getElementById('w-costo').value) || 0,
+            hasService: hasService,
+            hasRepair: hasRepair,
+            aceite: hasService ? document.getElementById('w-aceite').value.trim() : '',
+            filtros: hasService ? filtros : [],
+            proxKm: hasService ? (Number(document.getElementById('w-prox-km').value) || 0) : 0,
+            proxFecha: hasService ? document.getElementById('w-prox-fecha').value : '',
+            repTitulo: hasRepair ? document.getElementById('w-rep-titulo').value.trim() : '',
+            repDetalle: hasRepair ? document.getElementById('w-rep-detalle').value.trim() : '',
+            repGarantia: hasRepair ? document.getElementById('w-rep-garantia').value.trim() : '',
+            notaCliente: document.getElementById('w-notify-note').value.trim()
+          };
+
+          const savedJob = jobId
+            ? StorageService.updateJob(vid, jobId, jobData)
+            : StorageService.addJob(vid, jobData);
+
+          const notifyWsp = document.getElementById('w-notify-wsp').checked;
+          const notifyEmail = document.getElementById('w-notify-email').checked;
+          const includePrice = document.getElementById('w-notify-price').checked;
+          const cfg = StorageService.getConfig();
+          const updatedV = StorageService.getVehicleById(vid) || v;
+
+          closeModal('modal-work');
+          renderAll();
+          showToast(jobId ? 'Trabajo actualizado' : 'Trabajo registrado', 'success');
+
+          if (savedJob) {
+            const summaryText = buildJobSummaryText(updatedV, savedJob, cfg, includePrice);
+            if (notifyWsp && updatedV.telefono) {
+              const wspUrl = buildWhatsAppUrl(updatedV.telefono, summaryText);
+              if (wspUrl) window.open(wspUrl, '_blank', 'noopener,noreferrer');
+            }
+            if (notifyEmail && updatedV.ownerEmail) {
+              CloudSync.sendEmail(
+                updatedV.ownerEmail,
+                'Resumen de trabajo · ' + updatedV.marca + ' ' + updatedV.modelo + ' (' + formatPlateText(updatedV.patente) + ')',
+                summaryText
+              );
+            }
+          }
+        });
+
+        // Submit Turno
+        document.getElementById('form-turno').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const isNew = !document.getElementById('t-id').value.trim();
+          const saved = StorageService.saveTurno({
+            id: document.getElementById('t-id').value.trim(),
+            vehicleId: document.getElementById('t-vehicle').value,
+            fecha: document.getElementById('t-fecha').value,
+            hora: document.getElementById('t-hora').value,
+            cliente: document.getElementById('t-cliente').value.trim(),
+            patente: document.getElementById('t-patente').value.trim(),
+            telefono: document.getElementById('t-tel').value.trim(),
+            motivo: document.getElementById('t-motivo').value.trim()
+          });
+          const syncGcal = document.getElementById('t-sync-gcal').checked;
+          closeModal('modal-turno');
+          renderAll();
+          showToast(isNew ? 'Turno agendado' : 'Turno actualizado', 'success');
+          if (syncGcal && saved) {
+            CloudSync.createCalendarEvent(saved);
           }
         });
 
@@ -2999,7 +3113,7 @@
               tallerAddress: document.getElementById('cfg-addr').value.trim(),
               welcomeMsg: document.getElementById('cfg-welcome').value.trim() || DEFAULT_WELCOME_MSG
             }, { immediate: true });
-            renderHeader();
+            renderAll();
             showToast('Datos del taller guardados', 'success');
           } else if (e.target.id === 'form-taller-gcal') {
             e.preventDefault();
@@ -3009,47 +3123,39 @@
               gcalId: document.getElementById('cfg-gcal-id').value.trim() || 'primary'
             }, { skipSync: true });
             showToast('Integraciones Google guardadas', 'success');
+            CloudSync.testConnection();
           } else if (e.target.id === 'form-admin-pin') {
             e.preventDefault();
-            const pinInput = document.getElementById('admin-pin-input');
-            const val = pinInput ? pinInput.value.trim() : '';
+            const inp = document.getElementById('admin-pin-input');
+            const val = inp ? inp.value.trim() : '';
             if (val === ADMIN_PIN) {
               UIState.adminUnlocked = true;
               renderAll();
               showToast('🔓 Configuración avanzada desbloqueada', 'success');
             } else {
-              if (pinInput) { pinInput.value = ''; pinInput.focus(); }
+              if (inp) { inp.value = ''; inp.focus(); }
               showToast('PIN incorrecto', 'error');
             }
           }
         });
 
-        // Submit Turno
-        document.getElementById('form-turno').addEventListener('submit', function (e) {
-          e.preventDefault();
-          const saved = StorageService.saveTurno({
-            id: document.getElementById('t-id').value.trim(),
-            vehicleId: document.getElementById('t-vehicle').value,
-            fecha: document.getElementById('t-fecha').value,
-            hora: document.getElementById('t-hora').value,
-            cliente: document.getElementById('t-cliente').value.trim(),
-            patente: document.getElementById('t-patente').value.trim(),
-            telefono: document.getElementById('t-tel').value.trim(),
-            motivo: document.getElementById('t-motivo').value.trim()
-          });
-          const syncCal = document.getElementById('t-sync-gcal').checked;
-          closeModal('modal-turno');
-          renderAll();
-          showToast('Turno guardado', 'success');
-          if (syncCal) CloudSync.createCalendarEvent(saved);
-        });
-
-        // Sincronización automática al volver a la pestaña
+        // Sincronización automática al volver a la pestaña, enfocar ventana o cada 25s
         document.addEventListener('visibilitychange', function () {
           if (document.visibilityState === 'visible') {
             CloudSync.pullIfStale();
           }
         });
+        window.addEventListener('focus', function () {
+          CloudSync.pullIfStale();
+        });
+        window.addEventListener('online', function () {
+          CloudSync.pullIfStale();
+        });
+        setInterval(function () {
+          if (document.visibilityState === 'visible') {
+            CloudSync.pullIfStale();
+          }
+        }, 25000);
       }
 
       /* =========================================================================
