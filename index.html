@@ -284,6 +284,13 @@
       border-color: var(--accent);
       box-shadow: var(--shadow);
     }
+    .vehicle-card.has-debt {
+      background: color-mix(in srgb, var(--surface) 82%, var(--red) 18%);
+      border-color: rgba(239, 68, 68, 0.55);
+    }
+    .vehicle-card.has-debt:hover {
+      border-color: var(--red);
+    }
     .plate-badge {
       display: inline-flex;
       align-items: center;
@@ -1023,7 +1030,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.6';
+      const APP_VERSION = '1.7';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -2128,10 +2135,18 @@
           const jobs = Array.isArray(v.jobs) ? v.jobs : [];
           const pends = Array.isArray(v.pendientes) ? v.pendientes : [];
           const lastJob = jobs[0] || null;
-          return '<div class="vehicle-card" data-action="open-detail" data-id="' + esc(v.id) + '">' +
+          const vehicleDebt = jobs.reduce(function (sum, j) {
+            const total = Number(j.costo) || 0;
+            const pagado = (Array.isArray(j.pagos) ? j.pagos : []).reduce(function (s, p) { return s + (Number(p.monto) || 0); }, 0);
+            return sum + Math.max(0, total - pagado);
+          }, 0);
+          return '<div class="vehicle-card' + (vehicleDebt > 0 ? ' has-debt' : '') + '" data-action="open-detail" data-id="' + esc(v.id) + '">' +
             '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">' +
               '<span class="' + getPlateBadgeClass(v.patente) + '">' + esc(formatPlateText(v.patente) || 'SIN PATENTE') + '</span>' +
-              (pends.length ? ('<span class="badge badge-amber">⚠️ ' + pends.length + ' pendiente' + (pends.length > 1 ? 's' : '') + '</span>') : '') +
+              '<div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">' +
+                (vehicleDebt > 0 ? ('<span class="badge badge-red">💵 Debe ' + formatMoney(vehicleDebt) + '</span>') : '') +
+                (pends.length ? ('<span class="badge badge-amber">⚠️ ' + pends.length + ' pendiente' + (pends.length > 1 ? 's' : '') + '</span>') : '') +
+              '</div>' +
             '</div>' +
             '<div>' +
               '<div style="font-size:16px; font-weight:800;">' + esc(v.marca + ' ' + v.modelo) + (v.anio ? (' <span style="font-weight:600; color:var(--text-muted);">(' + esc(v.anio) + ')</span>') : '') + '</div>' +
@@ -2448,6 +2463,18 @@
         });
 
         const totalMoney = filtered.reduce(function (s, x) { return s + (Number(x.job.costo) || 0); }, 0);
+        let totalDebt = 0;
+        const debtVehiclesSet = {};
+        allJobs.forEach(function (x) {
+          const total = Number(x.job.costo) || 0;
+          const pagado = (Array.isArray(x.job.pagos) ? x.job.pagos : []).reduce(function (s, p) { return s + (Number(p.monto) || 0); }, 0);
+          const saldo = Math.max(0, total - pagado);
+          if (saldo > 0) {
+            totalDebt += saldo;
+            debtVehiclesSet[x.vehicle.id] = true;
+          }
+        });
+        const debtVehiclesCount = Object.keys(debtVehiclesSet).length;
         const periodLabel = UIState.incomeMonth === 'all'
           ? ('Todo el año ' + UIState.incomeYear)
           : (monthsNames[Number(UIState.incomeMonth) - 1] + ' ' + UIState.incomeYear);
@@ -2479,6 +2506,7 @@
           '<div class="stats-grid">' +
             '<div class="stat-card"><div class="stat-label">Facturación del mes</div><div class="stat-value" style="color:var(--green-text);">' + formatMoney(totalMoney) + '</div><div class="stat-hint">' + esc(periodLabel) + '</div></div>' +
             '<div class="stat-card"><div class="stat-label">Trabajos realizados</div><div class="stat-value">' + filtered.length + '</div><div class="stat-hint">' + esc(periodLabel) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Deuda pendiente</div><div class="stat-value" style="color:' + (totalDebt > 0 ? 'var(--red-text)' : 'var(--green-text)') + ';">' + formatMoney(totalDebt) + '</div><div class="stat-hint">' + (debtVehiclesCount ? (debtVehiclesCount + ' vehículo' + (debtVehiclesCount > 1 ? 's' : '') + ' con saldo') : 'Sin deudas pendientes') + '</div></div>' +
           '</div>' +
 
           '<div class="card" style="margin-bottom:16px;">' +
