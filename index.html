@@ -1185,7 +1185,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.13';
+      const APP_VERSION = '1.14';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1291,6 +1291,7 @@
         '    ["tallerName", cfg.tallerName || ""],',
         '    ["tallerPhone", cfg.tallerPhone || ""],',
         '    ["tallerAddress", cfg.tallerAddress || ""],',
+        '    ["tallerMapsUrl", cfg.tallerMapsUrl || ""],',
         '    ["welcomeMsg", cfg.welcomeMsg || ""],',
         '    ["theme", cfg.theme || "dark"],',
         '    ["accent", cfg.accent || "cyan"],',
@@ -1384,6 +1385,7 @@
         '      tallerName: cfgMap.tallerName || "",',
         '      tallerPhone: cfgMap.tallerPhone || "",',
         '      tallerAddress: cfgMap.tallerAddress || "",',
+        '      tallerMapsUrl: cfgMap.tallerMapsUrl || "",',
         '      welcomeMsg: cfgMap.welcomeMsg || "",',
         '      theme: cfgMap.theme || "dark",',
         '      accent: cfgMap.accent || "cyan",',
@@ -1569,6 +1571,11 @@
         if (j.notaCliente) {
           lines.push('');
           lines.push('📝 ' + j.notaCliente);
+        }
+        if (cfg && cfg.tallerMapsUrl) {
+          lines.push('');
+          if (cfg.tallerAddress) lines.push('📍 *Dirección:* ' + cfg.tallerAddress);
+          lines.push('🗺️ *Ubicación en Google Maps:* ' + cfg.tallerMapsUrl);
         }
         return lines.join('\n');
       }
@@ -1877,6 +1884,7 @@
           tallerName: 'Mecánica Peque',
           tallerPhone: '',
           tallerAddress: '',
+          tallerMapsUrl: '',
           welcomeMsg: DEFAULT_WELCOME_MSG,
           theme: 'dark',
           accent: 'petroleo',
@@ -3146,6 +3154,10 @@
                 '<input class="input" id="cfg-address" value="' + esc(cfg.tallerAddress || '') + '" placeholder="Ej: Av. Principal 123 · Lun a Vie 8 a 18 hs" />' +
               '</div>' +
               '<div class="field full">' +
+                '<label for="cfg-maps">Link de Google Maps del taller</label>' +
+                '<input class="input" id="cfg-maps" value="' + esc(cfg.tallerMapsUrl || '') + '" placeholder="Ej: https://maps.app.goo.gl/..." />' +
+              '</div>' +
+              '<div class="field full">' +
                 '<label for="cfg-welcome">Mensaje de presentación por WhatsApp (clientes nuevos)</label>' +
                 '<textarea class="textarea" id="cfg-welcome" style="min-height:110px;">' + esc(cfg.welcomeMsg || DEFAULT_WELCOME_MSG) + '</textarea>' +
                 '<div style="font-size:11.5px; color:var(--text-muted);">Variables automáticas: <code>{dueno}</code>, <code>{vehiculo}</code>, <code>{patente}</code>, <code>{taller}</code>, <code>{direccion}</code></div>' +
@@ -4333,6 +4345,7 @@
               tallerName: document.getElementById('cfg-name').value.trim() || 'MecanicApp',
               tallerPhone: document.getElementById('cfg-phone').value.trim(),
               tallerAddress: document.getElementById('cfg-address').value.trim(),
+              tallerMapsUrl: document.getElementById('cfg-maps').value.trim(),
               welcomeMsg: document.getElementById('cfg-welcome').value.trim() || DEFAULT_WELCOME_MSG
             }, { immediate: true });
             renderAll();
