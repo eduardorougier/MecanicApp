@@ -943,7 +943,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.1';
+      const APP_VERSION = '1.5';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1038,7 +1038,7 @@
         '  var ss = SpreadsheetApp.openById(sheetId);',
         '  var shCfg = getOrCreateSheet_(ss, "Config", ["Clave", "Valor"]);',
         '  var shVeh = getOrCreateSheet_(ss, "Vehiculos", ["ID", "Patente", "Marca", "Modelo", "Anio", "Km", "Dueno", "Telefono", "Email", "Notas", "Pendientes"]);',
-        '  var shJob = getOrCreateSheet_(ss, "Trabajos", ["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente"]);',
+        '  var shJob = getOrCreateSheet_(ss, "Trabajos", ["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente", "Notified"]);',
         '  var shTur = getOrCreateSheet_(ss, "Turnos", ["ID", "VehicleID", "Fecha", "Hora", "Cliente", "Patente", "Telefono", "Motivo", "Done", "Reminded"]);',
         '',
         '  var cfg = db.config || {};',
@@ -1060,11 +1060,11 @@
         '  shCfg.getRange(1, 1, cfgRows.length, 2).setValues(cfgRows);',
         '',
         '  var vehRows = [["ID", "Patente", "Marca", "Modelo", "Anio", "Km", "Dueno", "Telefono", "Email", "Notas", "Pendientes"]];',
-        '  var jobRows = [["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente"]];',
+        '  var jobRows = [["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente", "Notified"]];',
         '  (db.vehicles || []).forEach(function(v) {',
         '    vehRows.push([v.id, v.patente || "", v.marca || "", v.modelo || "", v.anio || "", Number(v.km) || 0, v.dueno || "", v.telefono || "", v.ownerEmail || "", v.notas || "", JSON.stringify(v.pendientes || [])]);',
         '    (v.jobs || []).forEach(function(j) {',
-        '      jobRows.push([j.id, v.id, j.fecha || "", Number(j.km) || 0, Number(j.costo) || 0, j.hasService ? "1" : "0", j.hasRepair ? "1" : "0", j.aceite || "", JSON.stringify(j.filtros || []), Number(j.proxKm) || 0, j.proxFecha || "", j.repTitulo || "", j.repDetalle || "", JSON.stringify(j.repuestos || []), j.repGarantia || "", j.notaCliente || ""]);',
+        '      jobRows.push([j.id, v.id, j.fecha || "", Number(j.km) || 0, Number(j.costo) || 0, j.hasService ? "1" : "0", j.hasRepair ? "1" : "0", j.aceite || "", JSON.stringify(j.filtros || []), Number(j.proxKm) || 0, j.proxFecha || "", j.repTitulo || "", j.repDetalle || "", JSON.stringify(j.repuestos || []), j.repGarantia || "", j.notaCliente || "", j.notified ? "1" : "0"]);',
         '    });',
         '  });',
         '  shVeh.clearContents();',
@@ -1111,7 +1111,7 @@
         '  }',
         '  var shJob = ss.getSheetByName("Trabajos");',
         '  if (shJob && shJob.getLastRow() > 1) {',
-        '    var colsJ = Math.max(shJob.getLastColumn(), 16);',
+        '    var colsJ = Math.max(shJob.getLastColumn(), 17);',
         '    shJob.getRange(2, 1, shJob.getLastRow() - 1, colsJ).getValues().forEach(function(r) {',
         '      var v = vehMap[String(r[1] || "")];',
         '      if (!v || !r[0]) return;',
@@ -1119,7 +1119,7 @@
         '      var repuestos = [];',
         '      try { filtros = r[8] ? JSON.parse(String(r[8])) : []; } catch (e) {}',
         '      try { repuestos = r[13] ? JSON.parse(String(r[13])) : []; } catch (e) {}',
-        '      v.jobs.push({ id: String(r[0]), fecha: formatSheetDate_(r[2]), km: Number(r[3]) || 0, costo: Number(r[4]) || 0, hasService: String(r[5]) === "1" || r[5] === true, hasRepair: String(r[6]) === "1" || r[6] === true, aceite: String(r[7] || ""), filtros: Array.isArray(filtros) ? filtros : [], proxKm: Number(r[9]) || 0, proxFecha: formatSheetDate_(r[10]), repTitulo: String(r[11] || ""), repDetalle: String(r[12] || ""), repuestos: Array.isArray(repuestos) ? repuestos : [], repGarantia: String(r[14] || ""), notaCliente: String(r[15] || "") });',
+        '      v.jobs.push({ id: String(r[0]), fecha: formatSheetDate_(r[2]), km: Number(r[3]) || 0, costo: Number(r[4]) || 0, hasService: String(r[5]) === "1" || r[5] === true, hasRepair: String(r[6]) === "1" || r[6] === true, aceite: String(r[7] || ""), filtros: Array.isArray(filtros) ? filtros : [], proxKm: Number(r[9]) || 0, proxFecha: formatSheetDate_(r[10]), repTitulo: String(r[11] || ""), repDetalle: String(r[12] || ""), repuestos: Array.isArray(repuestos) ? repuestos : [], repGarantia: String(r[14] || ""), notaCliente: String(r[15] || ""), notified: String(r[16]) === "1" || r[16] === true });',
         '    });',
         '  }',
         '  var turnos = [];',
@@ -1163,7 +1163,7 @@
         detailFilter: 'all',
         searchQuery: '',
         incomeYear: String(new Date().getFullYear()),
-        incomeMonth: 'all',
+        incomeMonth: String(new Date().getMonth() + 1).padStart(2, '0'),
         adminUnlocked: false,
         magicLinkGenerated: '',
         syncStatus: 'idle',
@@ -1537,6 +1537,15 @@
           const v = db.vehicles.find(function (item) { return item.id === vehicleId; });
           if (!v || !Array.isArray(v.jobs)) return;
           v.jobs = v.jobs.filter(function (j) { return j.id !== jobId; });
+          this.save(db, { immediate: true });
+        },
+        markJobNotified: function (vehicleId, jobId) {
+          const db = this.load();
+          const v = db.vehicles.find(function (item) { return item.id === vehicleId; });
+          if (!v || !Array.isArray(v.jobs)) return;
+          const j = v.jobs.find(function (item) { return item.id === jobId; });
+          if (!j) return;
+          j.notified = true;
           this.save(db, { immediate: true });
         },
         addPendiente: function (vehicleId, pendData) {
@@ -2014,16 +2023,19 @@
 
       function renderVehiclesList() {
         const db = StorageService.load();
-        const totalJobs = db.vehicles.reduce(function (acc, v) { return acc + (v.jobs ? v.jobs.length : 0); }, 0);
-        const totalPend = db.vehicles.reduce(function (acc, v) { return acc + (v.pendientes ? v.pendientes.length : 0); }, 0);
         const today = toISODate(new Date());
+        const currentMonth = today.slice(0, 7);
+        const jobsThisMonth = db.vehicles.reduce(function (acc, v) {
+          return acc + (v.jobs || []).filter(function (j) {
+            return String(j.fecha || '').slice(0, 7) === currentMonth;
+          }).length;
+        }, 0);
         const upcomingTurnos = (db.turnos || []).filter(function (t) { return !t.done && t.fecha >= today; }).length;
 
         return '' +
           '<div class="stats-grid">' +
             '<div class="stat-card"><div class="stat-label">Vehículos</div><div class="stat-value">' + db.vehicles.length + '</div><div class="stat-hint">Historias clínicas</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Trabajos</div><div class="stat-value">' + totalJobs + '</div><div class="stat-hint">Services y reparaciones</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Pendientes</div><div class="stat-value" style="color:var(--amber-text);">' + totalPend + '</div><div class="stat-hint">Por resolver en autos</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Trabajos este mes</div><div class="stat-value">' + jobsThisMonth + '</div><div class="stat-hint">Services y reparaciones</div></div>' +
             '<div class="stat-card"><div class="stat-label">Turnos próximos</div><div class="stat-value" style="color:var(--accent-text);">' + upcomingTurnos + '</div><div class="stat-hint">Agendados</div></div>' +
           '</div>' +
           '<div class="toolbar">' +
@@ -2142,6 +2154,10 @@
               const wspSummary = buildWhatsAppUrl(v.telefono, buildJobSummaryText(v, j, cfg, true));
               const reps = Array.isArray(j.repuestos) ? j.repuestos : [];
               const repSum = reps.reduce(function (s, rp) { return s + (Number(rp.costo) || 0); }, 0);
+              const isNotified = Boolean(j.notified);
+              const notifyBtnHtml = wspSummary
+                ? ('<a href="' + esc(wspSummary) + '" target="_blank" rel="noopener noreferrer" class="btn ' + (isNotified ? 'btn-secondary' : 'btn-wsp') + ' btn-sm" data-action="notify-job" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">' + (isNotified ? '🔄 Volver a avisar' : '📣 Avisar cliente') + '</a>')
+                : ('<button type="button" class="btn btn-secondary btn-sm" data-action="notify-job-no-phone" title="Cargá un teléfono válido en Editar ficha">📣 Avisar cliente</button>');
               return '<div class="job-item">' +
                 '<div class="job-top">' +
                   '<div>' +
@@ -2151,17 +2167,18 @@
                       (j.hasService ? '<span class="badge badge-accent">🛢️ Service</span>' : '') +
                       (j.hasRepair ? '<span class="badge badge-amber">🔧 Reparación</span>' : '') +
                       (Number(j.costo) > 0 ? ('<span class="badge badge-green">' + formatMoney(j.costo) + '</span>') : '') +
+                      (isNotified ? '<span class="badge badge-green">✓ Avisado</span>' : '<span class="badge badge-muted">Sin avisar</span>') +
                     '</div>' +
                   '</div>' +
                   '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
-                    (wspSummary ? ('<a href="' + esc(wspSummary) + '" target="_blank" rel="noopener noreferrer" class="btn btn-wsp btn-sm">📣 Avisar cliente</a>') : '') +
+                    notifyBtnHtml +
                     '<button type="button" class="btn btn-secondary btn-sm" data-action="edit-job" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">✏️ Editar</button>' +
                     '<button type="button" class="btn btn-danger btn-sm" data-action="delete-job" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">🗑️</button>' +
                   '</div>' +
                 '</div>' +
 
                 (j.hasService ? (
-                  '<div style="font-size:13px;">' +
+                  '<div style="font-size:13px; display:flex; flex-direction:column; gap:2px;">' +
                     (j.aceite ? ('<div><strong>Aceite:</strong> ' + esc(j.aceite) + '</div>') : '') +
                     (Array.isArray(j.filtros) && j.filtros.length ? ('<div><strong>Filtros:</strong> ' + esc(j.filtros.join(', ')) + '</div>') : '') +
                     ((j.proxKm || j.proxFecha) ? ('<div style="color:var(--accent-text); margin-top:2px;"><strong>Próximo service:</strong> ' + [j.proxKm ? (formatNumber(j.proxKm) + ' km') : '', j.proxFecha ? formatDateAR(j.proxFecha) : ''].filter(Boolean).join(' o ') + '</div>') : '') +
@@ -2169,9 +2186,9 @@
                 ) : '') +
 
                 (j.hasRepair ? (
-                  '<div style="font-size:13px;">' +
-                    (j.repTitulo ? ('<div style="font-weight:700; font-size:14px;">' + esc(j.repTitulo) + '</div>') : '') +
-                    (j.repDetalle ? ('<div style="color:var(--text-muted); white-space:pre-line; margin-top:2px;">' + esc(j.repDetalle) + '</div>') : '') +
+                  '<div style="font-size:13px; display:flex; flex-direction:column; gap:2px;">' +
+                    (j.repTitulo ? ('<div><strong>Trabajo:</strong> ' + esc(j.repTitulo) + '</div>') : '') +
+                    (j.repDetalle ? ('<div><strong>Detalle:</strong> <span style="color:var(--text-muted); white-space:pre-line;">' + esc(j.repDetalle) + '</span></div>') : '') +
                     (reps.length ? (
                       '<div class="parts-list">' +
                         '<div style="font-weight:700; color:var(--text);">🔩 Repuestos (' + reps.length + ')' + (repSum > 0 ? (' · Subtotal: ' + formatMoney(repSum)) : '') + '</div>' +
@@ -2180,7 +2197,7 @@
                         }).join('') +
                       '</div>'
                     ) : '') +
-                    (j.repGarantia ? ('<div style="margin-top:4px; color:var(--green-text);">🛡️ Garantía: ' + esc(j.repGarantia) + '</div>') : '') +
+                    (j.repGarantia ? ('<div style="margin-top:2px; color:var(--green-text);"><strong>Garantía:</strong> ' + esc(j.repGarantia) + '</div>') : '') +
                   '</div>'
                 ) : '') +
 
@@ -2270,10 +2287,9 @@
         });
 
         const totalMoney = filtered.reduce(function (s, x) { return s + (Number(x.job.costo) || 0); }, 0);
-        const totalParts = filtered.reduce(function (s, x) {
-          return s + (Array.isArray(x.job.repuestos) ? x.job.repuestos.reduce(function (ps, rp) { return ps + (Number(rp.costo) || 0); }, 0) : 0);
-        }, 0);
-        const avg = filtered.length ? Math.round(totalMoney / filtered.length) : 0;
+        const periodLabel = UIState.incomeMonth === 'all'
+          ? ('Todo el año ' + UIState.incomeYear)
+          : (monthsNames[Number(UIState.incomeMonth) - 1] + ' ' + UIState.incomeYear);
 
         const monthlyTotals = new Array(12).fill(0);
         yearJobs.forEach(function (x) {
@@ -2300,10 +2316,8 @@
           '</div>' +
 
           '<div class="stats-grid">' +
-            '<div class="stat-card"><div class="stat-label">Facturación</div><div class="stat-value" style="color:var(--green-text);">' + formatMoney(totalMoney) + '</div><div class="stat-hint">Período seleccionado</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Trabajos</div><div class="stat-value">' + filtered.length + '</div><div class="stat-hint">Registrados</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Ticket promedio</div><div class="stat-value">' + formatMoney(avg) + '</div><div class="stat-hint">Por trabajo</div></div>' +
-            '<div class="stat-card"><div class="stat-label">Repuestos</div><div class="stat-value" style="color:var(--amber-text);">' + formatMoney(totalParts) + '</div><div class="stat-hint">Declarados en trabajos</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Facturación del mes</div><div class="stat-value" style="color:var(--green-text);">' + formatMoney(totalMoney) + '</div><div class="stat-hint">' + esc(periodLabel) + '</div></div>' +
+            '<div class="stat-card"><div class="stat-label">Trabajos realizados</div><div class="stat-value">' + filtered.length + '</div><div class="stat-hint">' + esc(periodLabel) + '</div></div>' +
           '</div>' +
 
           '<div class="card" style="margin-bottom:16px;">' +
@@ -2733,18 +2747,19 @@
         openModal('modal-turno');
       }
 
-      function syncGoogleInputsToConfig() {
+      function syncGoogleInputsToConfig(opts) {
         // Solo lee los inputs si el usuario está en Mi Taller y desbloqueado
         if (UIState.tab !== 'taller' || !UIState.adminUnlocked) return;
         const wEl = document.getElementById('cfg-webhook');
         const sEl = document.getElementById('cfg-sheet');
         const cEl = document.getElementById('cfg-gcal');
         if (!wEl || !sEl) return;
+        const shouldPush = Boolean(opts && opts.pushToCloud);
         StorageService.updateConfig({
           gasWebhookUrl: wEl.value.trim(),
           sheetUrl: sEl.value.trim(),
           gcalId: (cEl && cEl.value.trim()) || 'primary'
-        }, { skipCloud: true });
+        }, shouldPush ? { immediate: true } : { skipCloud: true });
       }
 
       /* =========================================================================
@@ -2794,6 +2809,15 @@
               renderAll();
               showToast('Trabajo eliminado', 'warning');
             });
+          } else if (action === 'notify-job') {
+            const vid = target.getAttribute('data-vid');
+            const jid = target.getAttribute('data-jid');
+            setTimeout(function () {
+              StorageService.markJobNotified(vid, jid);
+              renderAll();
+            }, 250);
+          } else if (action === 'notify-job-no-phone') {
+            showToast('Cargá un teléfono válido en "Editar ficha" para avisar por WhatsApp', 'warning');
           } else if (action === 'filter-detail') {
             UIState.detailFilter = target.getAttribute('data-filter') || 'all';
             renderAll();
@@ -3102,6 +3126,14 @@
             notaCliente: document.getElementById('w-notify-note').value.trim()
           };
 
+          const notifyWsp = document.getElementById('w-notify-wsp').checked;
+          const notifyEmail = document.getElementById('w-notify-email').checked;
+          const includePrice = document.getElementById('w-notify-price').checked;
+
+          if ((notifyWsp && v.telefono) || (notifyEmail && v.ownerEmail)) {
+            jobData.notified = true;
+          }
+
           const savedJob = jobId
             ? StorageService.updateJob(vid, jobId, jobData)
             : StorageService.addJob(vid, jobData);
@@ -3109,10 +3141,6 @@
           nuevosPendientes.forEach(function (p) {
             StorageService.addPendiente(vid, p);
           });
-
-          const notifyWsp = document.getElementById('w-notify-wsp').checked;
-          const notifyEmail = document.getElementById('w-notify-email').checked;
-          const includePrice = document.getElementById('w-notify-price').checked;
 
           closeModal('modal-work');
           renderAll();
@@ -3174,7 +3202,7 @@
             showToast('Datos del taller guardados ✓', 'success');
           } else if (e.target.id === 'form-taller-gcal') {
             e.preventDefault();
-            syncGoogleInputsToConfig();
+            syncGoogleInputsToConfig({ pushToCloud: true });
             UIState.magicLinkGenerated = buildMagicLink();
             renderAll();
             showToast('Integraciones de Google guardadas ✓', 'success');
