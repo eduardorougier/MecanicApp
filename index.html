@@ -1185,7 +1185,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.12';
+      const APP_VERSION = '1.13';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1907,6 +1907,33 @@
         return m ? m[1] : s;
       }
 
+      function extractCalendarId(urlOrId) {
+        const s = String(urlOrId || '').trim();
+        if (!s || s.toLowerCase() === 'primary') return 'primary';
+        try {
+          if (/^https?:\/\//i.test(s)) {
+            const u = new URL(s);
+            const src = u.searchParams.get('src');
+            if (src) return decodeURIComponent(src).trim();
+            const cid = u.searchParams.get('cid');
+            if (cid) {
+              try {
+                const decoded = atob(cid);
+                if (decoded.indexOf('@') > 0) return decoded.trim();
+              } catch (e) {}
+              return decodeURIComponent(cid).trim();
+            }
+            const ical = s.match(/\/ical\/([^\/]+)\//);
+            if (ical && ical[1]) return decodeURIComponent(ical[1]).trim();
+          }
+        } catch (e) {}
+        try {
+          return decodeURIComponent(s).trim();
+        } catch (e) {
+          return s;
+        }
+      }
+
       function buildMagicLink() {
         const cfg = StorageService.getConfig();
         const sid = extractSheetId(cfg.sheetUrl);
@@ -2413,7 +2440,7 @@
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               action: 'createCalendarEvent',
-              gcalId: String(cfg.gcalId || 'primary').trim() || 'primary',
+              gcalId: extractCalendarId(cfg.gcalId),
               title: 'Turno: ' + (turno.cliente || '') + (turno.patente ? (' · ' + turno.patente) : ''),
               startIso: localStart.toISOString(),
               description: (turno.motivo || '') + (turno.telefono ? ('\nTel: ' + turno.telefono) : '')
@@ -3713,7 +3740,7 @@
         StorageService.updateConfig({
           gasWebhookUrl: wEl.value.trim(),
           sheetUrl: sEl.value.trim(),
-          gcalId: (cEl && cEl.value.trim()) || 'primary'
+          gcalId: extractCalendarId(cEl ? cEl.value : 'primary')
         }, shouldPush ? { immediate: true } : { skipCloud: true });
       }
 
