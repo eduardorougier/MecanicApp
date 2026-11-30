@@ -594,10 +594,29 @@
       gap: 4px;
       font-size: 12.5px;
     }
+    .dyn-row-pago {
+      display: grid;
+      grid-template-columns: 132px 110px 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+    .cost-summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      font-size: 13px;
+    }
 
     @media (max-width: 680px) {
       .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
       .dyn-row { grid-template-columns: 1fr 100px auto; }
+      .dyn-row-pago { grid-template-columns: 1fr 1fr; }
       .topbar-inner { padding: 10px 12px; }
       .brand-title { font-size: 15px; max-width: 165px; }
       .nav-tabs { width: 100%; order: 3; }
@@ -696,8 +715,9 @@
         <div class="modal-body" id="modal-work-body">
           <input type="hidden" id="w-vehicle-id" />
           <input type="hidden" id="w-job-id" />
+          <input type="hidden" id="w-costo" />
 
-          <div class="form-grid-3">
+          <div class="form-grid">
             <div class="field">
               <label for="w-fecha">Fecha *</label>
               <input class="input" id="w-fecha" type="date" required />
@@ -705,10 +725,6 @@
             <div class="field">
               <label for="w-km">Kilometraje</label>
               <input class="input" id="w-km" type="number" min="0" step="1" placeholder="Ej: 92000" />
-            </div>
-            <div class="field">
-              <label for="w-costo">Monto total ($)</label>
-              <input class="input" id="w-costo" type="number" min="0" step="1" placeholder="Ej: 85000" />
             </div>
           </div>
 
@@ -764,17 +780,43 @@
                 <textarea class="textarea" id="w-rep-detalle" placeholder="Detalle técnico, códigos de falla borrados, observaciones..."></textarea>
               </div>
               <div class="field full">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-                  <label style="margin:0;">🔩 Repuestos utilizados</label>
-                  <button type="button" class="btn btn-secondary btn-sm" data-action="add-repuesto-row">+ Agregar repuesto</button>
-                </div>
-                <div class="dyn-list" id="w-repuestos-list"></div>
-                <div id="w-repuestos-subtotal" style="font-size:12px; color:var(--text-muted); margin-top:4px; text-align:right;"></div>
-              </div>
-              <div class="field full">
                 <label for="w-rep-garantia">Garantía (opcional)</label>
                 <input class="input" id="w-rep-garantia" placeholder="Ej: 90 días en mano de obra" />
               </div>
+            </div>
+          </div>
+
+          <!-- Bloque Costos: Repuestos y Mano de Obra (siempre visible) -->
+          <div class="subbox">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="subbox-title">🔩 Repuestos y Mano de Obra</div>
+              <button type="button" class="btn btn-secondary btn-sm" data-action="add-repuesto-row">+ Agregar repuesto</button>
+            </div>
+            <div class="dyn-list" id="w-repuestos-list"></div>
+            <div id="w-repuestos-subtotal" style="font-size:12px; color:var(--text-muted); text-align:right;"></div>
+            <div class="field">
+              <label for="w-mano-obra">Mano de obra ($)</label>
+              <input class="input" id="w-mano-obra" type="number" min="0" step="1" placeholder="Ej: 45000" />
+            </div>
+            <div class="cost-summary-bar">
+              <span style="color:var(--text-muted);">Total del trabajo (Repuestos + Mano de obra)</span>
+              <strong id="w-total-display" style="font-size:16px; color:var(--green-text);">$0</strong>
+            </div>
+          </div>
+
+          <!-- Bloque Pagos del cliente -->
+          <div class="subbox">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="subbox-title">💵 Pagos del cliente</div>
+              <button type="button" class="btn btn-secondary btn-sm" data-action="add-pago-row">+ Agregar pago</button>
+            </div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:-6px;">
+              Podés cargar pagos parciales, señas o dejarlo vacío si paga diferido.
+            </div>
+            <div class="dyn-list" id="w-pagos-list"></div>
+            <div class="cost-summary-bar" id="w-pagos-summary">
+              <span>Pagado: <strong>$0</strong></span>
+              <span>Saldo pendiente: <strong>$0</strong></span>
             </div>
           </div>
 
@@ -816,6 +858,44 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-secondary" data-action="close-modal" data-modal="modal-work">Cancelar</button>
           <button type="submit" class="btn btn-primary" id="btn-save-work">Guardar Trabajo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: REGISTRAR PAGO RÁPIDO ==================== -->
+  <div class="modal-backdrop hidden" id="modal-pago">
+    <div class="modal-panel sm">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">💵 Registrar Pago</h3>
+          <div id="pago-job-subtitle" style="font-size:12.5px; color:var(--text-muted);"></div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" data-action="close-modal" data-modal="modal-pago">✕</button>
+      </div>
+      <form class="modal-form" id="form-pago">
+        <div class="modal-body">
+          <input type="hidden" id="p-vehicle-id" />
+          <input type="hidden" id="p-job-id" />
+          <div class="cost-summary-bar" id="pago-balance-info"></div>
+          <div class="form-grid">
+            <div class="field">
+              <label for="p-fecha">Fecha del pago *</label>
+              <input class="input" id="p-fecha" type="date" required />
+            </div>
+            <div class="field">
+              <label for="p-monto">Monto ($) *</label>
+              <input class="input" id="p-monto" type="number" min="1" step="1" placeholder="Ej: 50000" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="p-nota">Medio de pago / Nota (opcional)</label>
+            <input class="input" id="p-nota" placeholder="Ej: Efectivo, Transferencia, Seña..." />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-action="close-modal" data-modal="modal-pago">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Pago</button>
         </div>
       </form>
     </div>
@@ -943,7 +1023,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.5';
+      const APP_VERSION = '1.6';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1038,7 +1118,7 @@
         '  var ss = SpreadsheetApp.openById(sheetId);',
         '  var shCfg = getOrCreateSheet_(ss, "Config", ["Clave", "Valor"]);',
         '  var shVeh = getOrCreateSheet_(ss, "Vehiculos", ["ID", "Patente", "Marca", "Modelo", "Anio", "Km", "Dueno", "Telefono", "Email", "Notas", "Pendientes"]);',
-        '  var shJob = getOrCreateSheet_(ss, "Trabajos", ["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente", "Notified"]);',
+        '  var shJob = getOrCreateSheet_(ss, "Trabajos", ["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente", "Notified", "ManoObra", "Pagos"]);',
         '  var shTur = getOrCreateSheet_(ss, "Turnos", ["ID", "VehicleID", "Fecha", "Hora", "Cliente", "Patente", "Telefono", "Motivo", "Done", "Reminded"]);',
         '',
         '  var cfg = db.config || {};',
@@ -1060,11 +1140,11 @@
         '  shCfg.getRange(1, 1, cfgRows.length, 2).setValues(cfgRows);',
         '',
         '  var vehRows = [["ID", "Patente", "Marca", "Modelo", "Anio", "Km", "Dueno", "Telefono", "Email", "Notas", "Pendientes"]];',
-        '  var jobRows = [["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente", "Notified"]];',
+        '  var jobRows = [["ID", "VehicleID", "Fecha", "Km", "Costo", "HasService", "HasRepair", "Aceite", "Filtros", "ProxKm", "ProxFecha", "RepTitulo", "RepDetalle", "Repuestos", "RepGarantia", "NotaCliente", "Notified", "ManoObra", "Pagos"]];',
         '  (db.vehicles || []).forEach(function(v) {',
         '    vehRows.push([v.id, v.patente || "", v.marca || "", v.modelo || "", v.anio || "", Number(v.km) || 0, v.dueno || "", v.telefono || "", v.ownerEmail || "", v.notas || "", JSON.stringify(v.pendientes || [])]);',
         '    (v.jobs || []).forEach(function(j) {',
-        '      jobRows.push([j.id, v.id, j.fecha || "", Number(j.km) || 0, Number(j.costo) || 0, j.hasService ? "1" : "0", j.hasRepair ? "1" : "0", j.aceite || "", JSON.stringify(j.filtros || []), Number(j.proxKm) || 0, j.proxFecha || "", j.repTitulo || "", j.repDetalle || "", JSON.stringify(j.repuestos || []), j.repGarantia || "", j.notaCliente || "", j.notified ? "1" : "0"]);',
+        '      jobRows.push([j.id, v.id, j.fecha || "", Number(j.km) || 0, Number(j.costo) || 0, j.hasService ? "1" : "0", j.hasRepair ? "1" : "0", j.aceite || "", JSON.stringify(j.filtros || []), Number(j.proxKm) || 0, j.proxFecha || "", j.repTitulo || "", j.repDetalle || "", JSON.stringify(j.repuestos || []), j.repGarantia || "", j.notaCliente || "", j.notified ? "1" : "0", j.manoObra != null ? Number(j.manoObra) : "", JSON.stringify(j.pagos || [])]);',
         '    });',
         '  });',
         '  shVeh.clearContents();',
@@ -1111,15 +1191,18 @@
         '  }',
         '  var shJob = ss.getSheetByName("Trabajos");',
         '  if (shJob && shJob.getLastRow() > 1) {',
-        '    var colsJ = Math.max(shJob.getLastColumn(), 17);',
+        '    var colsJ = Math.max(shJob.getLastColumn(), 19);',
         '    shJob.getRange(2, 1, shJob.getLastRow() - 1, colsJ).getValues().forEach(function(r) {',
         '      var v = vehMap[String(r[1] || "")];',
         '      if (!v || !r[0]) return;',
         '      var filtros = [];',
         '      var repuestos = [];',
+        '      var pagos = [];',
         '      try { filtros = r[8] ? JSON.parse(String(r[8])) : []; } catch (e) {}',
         '      try { repuestos = r[13] ? JSON.parse(String(r[13])) : []; } catch (e) {}',
-        '      v.jobs.push({ id: String(r[0]), fecha: formatSheetDate_(r[2]), km: Number(r[3]) || 0, costo: Number(r[4]) || 0, hasService: String(r[5]) === "1" || r[5] === true, hasRepair: String(r[6]) === "1" || r[6] === true, aceite: String(r[7] || ""), filtros: Array.isArray(filtros) ? filtros : [], proxKm: Number(r[9]) || 0, proxFecha: formatSheetDate_(r[10]), repTitulo: String(r[11] || ""), repDetalle: String(r[12] || ""), repuestos: Array.isArray(repuestos) ? repuestos : [], repGarantia: String(r[14] || ""), notaCliente: String(r[15] || ""), notified: String(r[16]) === "1" || r[16] === true });',
+        '      try { pagos = r[18] ? JSON.parse(String(r[18])) : []; } catch (e) {}',
+        '      var manoObraVal = (r[17] !== "" && r[17] != null) ? (Number(r[17]) || 0) : null;',
+        '      v.jobs.push({ id: String(r[0]), fecha: formatSheetDate_(r[2]), km: Number(r[3]) || 0, costo: Number(r[4]) || 0, hasService: String(r[5]) === "1" || r[5] === true, hasRepair: String(r[6]) === "1" || r[6] === true, aceite: String(r[7] || ""), filtros: Array.isArray(filtros) ? filtros : [], proxKm: Number(r[9]) || 0, proxFecha: formatSheetDate_(r[10]), repTitulo: String(r[11] || ""), repDetalle: String(r[12] || ""), repuestos: Array.isArray(repuestos) ? repuestos : [], repGarantia: String(r[14] || ""), notaCliente: String(r[15] || ""), notified: String(r[16]) === "1" || r[16] === true, manoObra: manoObraVal, pagos: Array.isArray(pagos) ? pagos : [] });',
         '    });',
         '  }',
         '  var turnos = [];',
@@ -1285,18 +1368,30 @@
           lines.push('🔧 *Reparación / Diagnóstico:*');
           if (j.repTitulo) lines.push('• ' + j.repTitulo);
           if (j.repDetalle) lines.push('• Detalle: ' + j.repDetalle);
-          if (Array.isArray(j.repuestos) && j.repuestos.length) {
-            lines.push('• Repuestos:');
-            j.repuestos.forEach(function (rp) {
-              lines.push('  - ' + rp.nombre + (Number(rp.costo) > 0 && includePrice ? (' (' + formatMoney(rp.costo) + ')') : ''));
-            });
-          }
           if (j.repGarantia) lines.push('• Garantía: ' + j.repGarantia);
+        }
+
+        if (Array.isArray(j.repuestos) && j.repuestos.length) {
+          lines.push('');
+          lines.push('🔩 *Repuestos:*');
+          j.repuestos.forEach(function (rp) {
+            lines.push('• ' + rp.nombre + (Number(rp.costo) > 0 && includePrice ? (' (' + formatMoney(rp.costo) + ')') : ''));
+          });
+        }
+
+        if (includePrice && Number(j.manoObra) > 0) {
+          lines.push('🛠️ *Mano de obra:* ' + formatMoney(j.manoObra));
         }
 
         if (includePrice && Number(j.costo) > 0) {
           lines.push('');
           lines.push('💰 *Total:* ' + formatMoney(j.costo));
+          const pagos = Array.isArray(j.pagos) ? j.pagos : [];
+          if (pagos.length) {
+            const pagado = pagos.reduce(function (s, p) { return s + (Number(p.monto) || 0); }, 0);
+            const saldo = Math.max(0, (Number(j.costo) || 0) - pagado);
+            lines.push('💵 *Pagado:* ' + formatMoney(pagado) + (saldo > 0 ? (' · *Saldo pendiente:* ' + formatMoney(saldo)) : ' (Saldado)'));
+          }
         }
         if (j.notaCliente) {
           lines.push('');
@@ -1444,6 +1539,9 @@
             if (!v.id) { v.id = uid('veh'); repaired = true; }
             if (!Array.isArray(v.jobs)) { v.jobs = []; repaired = true; }
             if (!Array.isArray(v.pendientes)) { v.pendientes = []; repaired = true; }
+            v.jobs.forEach(function (j) {
+              if (!Array.isArray(j.pagos)) { j.pagos = []; }
+            });
             StorageService.sortJobs(v.jobs);
           });
           StorageService.sortTurnos(db.turnos);
@@ -1546,6 +1644,32 @@
           const j = v.jobs.find(function (item) { return item.id === jobId; });
           if (!j) return;
           j.notified = true;
+          this.save(db, { immediate: true });
+        },
+        addJobPago: function (vehicleId, jobId, pagoData) {
+          const db = this.load();
+          const v = db.vehicles.find(function (item) { return item.id === vehicleId; });
+          if (!v || !Array.isArray(v.jobs)) return null;
+          const j = v.jobs.find(function (item) { return item.id === jobId; });
+          if (!j) return null;
+          if (!Array.isArray(j.pagos)) j.pagos = [];
+          const pago = {
+            id: uid('pag'),
+            fecha: pagoData.fecha || toISODate(new Date()),
+            monto: Number(pagoData.monto) || 0,
+            nota: String(pagoData.nota || '').trim()
+          };
+          j.pagos.push(pago);
+          this.save(db, { immediate: true });
+          return pago;
+        },
+        deleteJobPago: function (vehicleId, jobId, pagoId) {
+          const db = this.load();
+          const v = db.vehicles.find(function (item) { return item.id === vehicleId; });
+          if (!v || !Array.isArray(v.jobs)) return;
+          const j = v.jobs.find(function (item) { return item.id === jobId; });
+          if (!j || !Array.isArray(j.pagos)) return;
+          j.pagos = j.pagos.filter(function (p) { return p.id !== pagoId; });
           this.save(db, { immediate: true });
         },
         addPendiente: function (vehicleId, pendData) {
@@ -2154,10 +2278,24 @@
               const wspSummary = buildWhatsAppUrl(v.telefono, buildJobSummaryText(v, j, cfg, true));
               const reps = Array.isArray(j.repuestos) ? j.repuestos : [];
               const repSum = reps.reduce(function (s, rp) { return s + (Number(rp.costo) || 0); }, 0);
+              const pagos = Array.isArray(j.pagos) ? j.pagos : [];
+              const totalCosto = Number(j.costo) || 0;
+              const totalPagado = pagos.reduce(function (s, p) { return s + (Number(p.monto) || 0); }, 0);
+              const saldoPendiente = Math.max(0, totalCosto - totalPagado);
               const isNotified = Boolean(j.notified);
               const notifyBtnHtml = wspSummary
                 ? ('<a href="' + esc(wspSummary) + '" target="_blank" rel="noopener noreferrer" class="btn ' + (isNotified ? 'btn-secondary' : 'btn-wsp') + ' btn-sm" data-action="notify-job" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">' + (isNotified ? '🔄 Volver a avisar' : '📣 Avisar cliente') + '</a>')
                 : ('<button type="button" class="btn btn-secondary btn-sm" data-action="notify-job-no-phone" title="Cargá un teléfono válido en Editar ficha">📣 Avisar cliente</button>');
+              let payBadgeHtml = '';
+              if (totalCosto > 0) {
+                if (totalPagado >= totalCosto) {
+                  payBadgeHtml = '<span class="badge badge-green">✅ Saldado</span>';
+                } else if (totalPagado > 0) {
+                  payBadgeHtml = '<span class="badge badge-amber">💵 Debe ' + formatMoney(saldoPendiente) + '</span>';
+                } else {
+                  payBadgeHtml = '<span class="badge badge-red">⏳ Impago</span>';
+                }
+              }
               return '<div class="job-item">' +
                 '<div class="job-top">' +
                   '<div>' +
@@ -2166,11 +2304,13 @@
                       (j.km ? ('<span class="badge badge-muted">' + formatNumber(j.km) + ' km</span>') : '') +
                       (j.hasService ? '<span class="badge badge-accent">🛢️ Service</span>' : '') +
                       (j.hasRepair ? '<span class="badge badge-amber">🔧 Reparación</span>' : '') +
-                      (Number(j.costo) > 0 ? ('<span class="badge badge-green">' + formatMoney(j.costo) + '</span>') : '') +
+                      (totalCosto > 0 ? ('<span class="badge badge-green">' + formatMoney(totalCosto) + '</span>') : '') +
+                      payBadgeHtml +
                       (isNotified ? '<span class="badge badge-green">✓ Avisado</span>' : '<span class="badge badge-muted">Sin avisar</span>') +
                     '</div>' +
                   '</div>' +
                   '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+                    (totalCosto > 0 ? ('<button type="button" class="btn btn-secondary btn-sm" data-action="open-pago-modal" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">💵 Pago</button>') : '') +
                     notifyBtnHtml +
                     '<button type="button" class="btn btn-secondary btn-sm" data-action="edit-job" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">✏️ Editar</button>' +
                     '<button type="button" class="btn btn-danger btn-sm" data-action="delete-job" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '">🗑️</button>' +
@@ -2189,15 +2329,36 @@
                   '<div style="font-size:13px; display:flex; flex-direction:column; gap:2px;">' +
                     (j.repTitulo ? ('<div><strong>Trabajo:</strong> ' + esc(j.repTitulo) + '</div>') : '') +
                     (j.repDetalle ? ('<div><strong>Detalle:</strong> <span style="color:var(--text-muted); white-space:pre-line;">' + esc(j.repDetalle) + '</span></div>') : '') +
-                    (reps.length ? (
-                      '<div class="parts-list">' +
-                        '<div style="font-weight:700; color:var(--text);">🔩 Repuestos (' + reps.length + ')' + (repSum > 0 ? (' · Subtotal: ' + formatMoney(repSum)) : '') + '</div>' +
-                        reps.map(function (rp) {
-                          return '<div style="display:flex; justify-content:space-between; gap:8px;"><span>• ' + esc(rp.nombre) + '</span><span>' + (Number(rp.costo) > 0 ? formatMoney(rp.costo) : '') + '</span></div>';
-                        }).join('') +
-                      '</div>'
-                    ) : '') +
                     (j.repGarantia ? ('<div style="margin-top:2px; color:var(--green-text);"><strong>Garantía:</strong> ' + esc(j.repGarantia) + '</div>') : '') +
+                  '</div>'
+                ) : '') +
+
+                (reps.length ? (
+                  '<div class="parts-list">' +
+                    '<div style="font-weight:700; color:var(--text);">🔩 Repuestos (' + reps.length + ')' + (repSum > 0 ? (' · Subtotal: ' + formatMoney(repSum)) : '') + '</div>' +
+                    reps.map(function (rp) {
+                      return '<div style="display:flex; justify-content:space-between; gap:8px;"><span>• ' + esc(rp.nombre) + '</span><span>' + (Number(rp.costo) > 0 ? formatMoney(rp.costo) : '') + '</span></div>';
+                    }).join('') +
+                  '</div>'
+                ) : '') +
+
+                (Number(j.manoObra) > 0 ? ('<div style="font-size:13px;"><strong>🛠️ Mano de obra:</strong> ' + formatMoney(j.manoObra) + '</div>') : '') +
+
+                ((totalCosto > 0 || pagos.length > 0) ? (
+                  '<div class="parts-list">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-weight:700; color:var(--text);">' +
+                      '<span>💵 Pagos (' + pagos.length + ') · Pagado: ' + formatMoney(totalPagado) + '</span>' +
+                      '<span style="color:' + (saldoPendiente > 0 ? 'var(--amber-text)' : 'var(--green-text)') + ';">' + (saldoPendiente > 0 ? ('Saldo pendiente: ' + formatMoney(saldoPendiente)) : '✅ Saldado') + '</span>' +
+                    '</div>' +
+                    (pagos.length ? pagos.map(function (pg) {
+                      return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:2px;">' +
+                        '<span>• ' + formatDateAR(pg.fecha) + (pg.nota ? (' · ' + esc(pg.nota)) : '') + '</span>' +
+                        '<span style="display:inline-flex; align-items:center; gap:6px;">' +
+                          '<strong>' + formatMoney(pg.monto) + '</strong>' +
+                          '<button type="button" class="btn btn-ghost btn-sm" style="padding:2px 6px; min-height:22px; font-size:11px; color:var(--red-text);" data-action="delete-job-pago" data-vid="' + esc(v.id) + '" data-jid="' + esc(j.id) + '" data-pid="' + esc(pg.id) + '" title="Eliminar pago">✕</button>' +
+                        '</span>' +
+                      '</div>';
+                    }).join('') : '<div style="color:var(--text-muted);">Sin pagos registrados aún.</div>') +
                   '</div>'
                 ) : '') +
 
@@ -2624,17 +2785,86 @@
           '<input class="input rep-costo-input" type="number" min="0" step="1" placeholder="Costo $" value="' + (Number(costo) > 0 ? esc(costo) : '') + '" />' +
           '<button type="button" class="btn btn-danger btn-sm" data-action="remove-dyn-row" title="Quitar">✕</button>';
         list.appendChild(row);
-        updateRepuestosSubtotal();
+        updateWorkTotals();
       }
 
-      function updateRepuestosSubtotal() {
-        const box = document.getElementById('w-repuestos-subtotal');
-        const list = document.getElementById('w-repuestos-list');
-        if (!box || !list) return;
-        const inputs = list.querySelectorAll('.rep-costo-input');
-        let sum = 0;
-        inputs.forEach(function (inp) { sum += Number(inp.value) || 0; });
-        box.textContent = inputs.length ? ('Subtotal repuestos: ' + formatMoney(sum)) : '';
+      function addPagoRow(fecha, monto, nota, id) {
+        const list = document.getElementById('w-pagos-list');
+        if (!list) return;
+        const row = document.createElement('div');
+        row.className = 'dyn-row-pago';
+        row.setAttribute('data-pago-id', id || uid('pag'));
+        row.innerHTML =
+          '<input class="input pago-fecha-input" type="date" value="' + esc(fecha || toISODate(new Date())) + '" />' +
+          '<input class="input pago-monto-input" type="number" min="0" step="1" placeholder="Monto $" value="' + (Number(monto) > 0 ? esc(monto) : '') + '" />' +
+          '<input class="input pago-nota-input" placeholder="Efectivo, transf., seña..." value="' + esc(nota || '') + '" />' +
+          '<button type="button" class="btn btn-danger btn-sm" data-action="remove-dyn-row" title="Quitar">✕</button>';
+        list.appendChild(row);
+        updateWorkTotals();
+      }
+
+      function updateWorkTotals() {
+        const repBox = document.getElementById('w-repuestos-subtotal');
+        const repList = document.getElementById('w-repuestos-list');
+        let repSum = 0;
+        let repCount = 0;
+        if (repList) {
+          const inputs = repList.querySelectorAll('.rep-costo-input');
+          repCount = inputs.length;
+          inputs.forEach(function (inp) { repSum += Number(inp.value) || 0; });
+        }
+        if (repBox) {
+          repBox.textContent = repCount ? ('Subtotal repuestos: ' + formatMoney(repSum)) : '';
+        }
+
+        const moEl = document.getElementById('w-mano-obra');
+        const manoObra = moEl ? (Number(moEl.value) || 0) : 0;
+        const total = repSum + manoObra;
+
+        const costoHidden = document.getElementById('w-costo');
+        if (costoHidden) costoHidden.value = total;
+        const totalDisplay = document.getElementById('w-total-display');
+        if (totalDisplay) totalDisplay.textContent = formatMoney(total);
+
+        const pagoList = document.getElementById('w-pagos-list');
+        let pagado = 0;
+        if (pagoList) {
+          pagoList.querySelectorAll('.pago-monto-input').forEach(function (inp) {
+            pagado += Number(inp.value) || 0;
+          });
+        }
+        const saldo = Math.max(0, total - pagado);
+        const sumBox = document.getElementById('w-pagos-summary');
+        if (sumBox) {
+          sumBox.innerHTML =
+            '<span>Pagado: <strong style="color:var(--green-text);">' + formatMoney(pagado) + '</strong></span>' +
+            '<span>' + (total > 0 && saldo === 0
+              ? '<strong style="color:var(--green-text);">✅ Saldado</strong>'
+              : ('Saldo pendiente: <strong style="color:' + (saldo > 0 ? 'var(--amber-text)' : 'var(--text)') + ';">' + formatMoney(saldo) + '</strong>')) +
+            '</span>';
+        }
+      }
+
+      function openPagoModal(vehicleId, jobId) {
+        const v = StorageService.getVehicleById(vehicleId);
+        if (!v) return;
+        const j = (v.jobs || []).find(function (x) { return x.id === jobId; });
+        if (!j) return;
+        const total = Number(j.costo) || 0;
+        const pagado = (Array.isArray(j.pagos) ? j.pagos : []).reduce(function (s, p) { return s + (Number(p.monto) || 0); }, 0);
+        const saldo = Math.max(0, total - pagado);
+
+        document.getElementById('p-vehicle-id').value = v.id;
+        document.getElementById('p-job-id').value = j.id;
+        document.getElementById('pago-job-subtitle').textContent =
+          formatDateAR(j.fecha) + ' · ' + v.marca + ' ' + v.modelo + ' (' + formatPlateText(v.patente) + ')';
+        document.getElementById('pago-balance-info').innerHTML =
+          '<span>Total: <strong>' + formatMoney(total) + '</strong> · Pagado: <strong>' + formatMoney(pagado) + '</strong></span>' +
+          '<span style="color:' + (saldo > 0 ? 'var(--amber-text)' : 'var(--green-text)') + ';"><strong>' + (saldo > 0 ? ('Saldo: ' + formatMoney(saldo)) : '✅ Saldado') + '</strong></span>';
+        document.getElementById('p-fecha').value = toISODate(new Date());
+        document.getElementById('p-monto').value = saldo > 0 ? String(saldo) : '';
+        document.getElementById('p-nota').value = '';
+        openModal('modal-pago');
       }
 
       function addWorkPendienteRow(descripcion, costo) {
@@ -2690,13 +2920,30 @@
         document.getElementById('w-rep-garantia').value = isEdit ? (job.repGarantia || '') : '';
 
         const repList = document.getElementById('w-repuestos-list');
+        let existingRepSum = 0;
         if (repList) {
           repList.innerHTML = '';
           if (isEdit && Array.isArray(job.repuestos)) {
-            job.repuestos.forEach(function (rp) { addRepuestoRow(rp.nombre, rp.costo); });
+            job.repuestos.forEach(function (rp) {
+              existingRepSum += Number(rp.costo) || 0;
+              addRepuestoRow(rp.nombre, rp.costo);
+            });
           }
-          updateRepuestosSubtotal();
         }
+        const manoObraVal = isEdit
+          ? (job.manoObra != null ? Number(job.manoObra) : Math.max(0, (Number(job.costo) || 0) - existingRepSum))
+          : 0;
+        document.getElementById('w-mano-obra').value = manoObraVal > 0 ? String(manoObraVal) : '';
+
+        const pagoList = document.getElementById('w-pagos-list');
+        if (pagoList) {
+          pagoList.innerHTML = '';
+          if (isEdit && Array.isArray(job.pagos)) {
+            job.pagos.forEach(function (pg) { addPagoRow(pg.fecha, pg.monto, pg.nota, pg.id); });
+          }
+        }
+        updateWorkTotals();
+
         const pendList = document.getElementById('w-pendientes-list');
         if (pendList) pendList.innerHTML = '';
 
@@ -2823,12 +3070,25 @@
             renderAll();
           } else if (action === 'add-repuesto-row') {
             addRepuestoRow('', '');
+          } else if (action === 'add-pago-row') {
+            addPagoRow(toISODate(new Date()), '', '', null);
+          } else if (action === 'open-pago-modal') {
+            openPagoModal(target.getAttribute('data-vid'), target.getAttribute('data-jid'));
+          } else if (action === 'delete-job-pago') {
+            const vid = target.getAttribute('data-vid');
+            const jid = target.getAttribute('data-jid');
+            const pid = target.getAttribute('data-pid');
+            openConfirm('Eliminar pago', '¿Seguro que querés borrar este pago registrado?', function () {
+              StorageService.deleteJobPago(vid, jid, pid);
+              renderAll();
+              showToast('Pago eliminado', 'warning');
+            });
           } else if (action === 'add-work-pendiente-row') {
             addWorkPendienteRow('', '');
           } else if (action === 'remove-dyn-row') {
-            const row = target.closest('.dyn-row');
+            const row = target.closest('.dyn-row, .dyn-row-pago');
             if (row && row.parentNode) row.parentNode.removeChild(row);
-            updateRepuestosSubtotal();
+            updateWorkTotals();
           } else if (action === 'delete-pendiente') {
             const vid = target.getAttribute('data-vid');
             const pid = target.getAttribute('data-pid');
@@ -2976,8 +3236,11 @@
             updateVehicleModalWelcomeLink();
           } else if (e.target.id === 'w-km' || e.target.id === 'w-fecha') {
             if (!document.getElementById('w-job-id').value) autoUpdateNextServiceFields();
-          } else if (e.target.classList && e.target.classList.contains('rep-costo-input')) {
-            updateRepuestosSubtotal();
+          } else if (
+            e.target.id === 'w-mano-obra' ||
+            (e.target.classList && (e.target.classList.contains('rep-costo-input') || e.target.classList.contains('pago-monto-input')))
+          ) {
+            updateWorkTotals();
           }
         });
 
@@ -3090,15 +3353,32 @@
           if (document.getElementById('w-f-hab').checked) filtros.push('Habitáculo');
 
           const repuestos = [];
-          if (hasRepair) {
-            document.querySelectorAll('#w-repuestos-list .dyn-row').forEach(function (row) {
-              const nomEl = row.querySelector('.rep-nombre-input');
-              const cosEl = row.querySelector('.rep-costo-input');
-              const nombre = nomEl ? nomEl.value.trim() : '';
-              const costo = cosEl ? (Number(cosEl.value) || 0) : 0;
-              if (nombre) repuestos.push({ nombre: nombre, costo: costo });
-            });
-          }
+          document.querySelectorAll('#w-repuestos-list .dyn-row').forEach(function (row) {
+            const nomEl = row.querySelector('.rep-nombre-input');
+            const cosEl = row.querySelector('.rep-costo-input');
+            const nombre = nomEl ? nomEl.value.trim() : '';
+            const costo = cosEl ? (Number(cosEl.value) || 0) : 0;
+            if (nombre || costo > 0) repuestos.push({ nombre: nombre || 'Repuesto', costo: costo });
+          });
+          const repuestosSum = repuestos.reduce(function (s, rp) { return s + (Number(rp.costo) || 0); }, 0);
+          const manoObra = Number(document.getElementById('w-mano-obra').value) || 0;
+          const totalCosto = repuestosSum + manoObra;
+
+          const pagos = [];
+          document.querySelectorAll('#w-pagos-list .dyn-row-pago').forEach(function (row) {
+            const fEl = row.querySelector('.pago-fecha-input');
+            const mEl = row.querySelector('.pago-monto-input');
+            const nEl = row.querySelector('.pago-nota-input');
+            const monto = mEl ? (Number(mEl.value) || 0) : 0;
+            if (monto > 0) {
+              pagos.push({
+                id: row.getAttribute('data-pago-id') || uid('pag'),
+                fecha: (fEl && fEl.value) ? fEl.value : toISODate(new Date()),
+                monto: monto,
+                nota: nEl ? nEl.value.trim() : ''
+              });
+            }
+          });
 
           const nuevosPendientes = [];
           document.querySelectorAll('#w-pendientes-list .dyn-row').forEach(function (row) {
@@ -3112,7 +3392,9 @@
           const jobData = {
             fecha: document.getElementById('w-fecha').value || toISODate(new Date()),
             km: Number(document.getElementById('w-km').value) || 0,
-            costo: Number(document.getElementById('w-costo').value) || 0,
+            costo: totalCosto,
+            manoObra: manoObra,
+            pagos: pagos,
             hasService: hasService,
             hasRepair: hasRepair,
             aceite: hasService ? document.getElementById('w-aceite').value.trim() : '',
@@ -3155,6 +3437,26 @@
           if (notifyEmail && v.ownerEmail) {
             CloudSync.sendJobEmail(v.ownerEmail, 'Resumen de servicio - ' + formatPlateText(v.patente), summaryText);
           }
+        });
+
+        // Submit: Pago rápido en un trabajo
+        document.getElementById('form-pago').addEventListener('submit', function (e) {
+          e.preventDefault();
+          const vid = document.getElementById('p-vehicle-id').value;
+          const jid = document.getElementById('p-job-id').value;
+          const monto = Number(document.getElementById('p-monto').value) || 0;
+          if (monto <= 0) {
+            showToast('Ingresá un monto mayor a 0', 'error');
+            return;
+          }
+          StorageService.addJobPago(vid, jid, {
+            fecha: document.getElementById('p-fecha').value || toISODate(new Date()),
+            monto: monto,
+            nota: document.getElementById('p-nota').value.trim()
+          });
+          closeModal('modal-pago');
+          renderAll();
+          showToast('Pago registrado ✓', 'success');
         });
 
         // Submit: Turno (Nuevo / Editar)
