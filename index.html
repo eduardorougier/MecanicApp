@@ -620,6 +620,38 @@
       border: 1px solid var(--border-strong);
       font-size: 13px;
     }
+    .turno-search-results {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 180px;
+      overflow-y: auto;
+      margin-top: 6px;
+      padding: 6px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-2);
+      border: 1px solid var(--border-strong);
+    }
+    .turno-search-item {
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .turno-search-item:hover {
+      background: var(--surface);
+      border-color: var(--accent);
+    }
 
     @media (max-width: 680px) {
       .form-grid, .form-grid-3 { grid-template-columns: 1fr; }
@@ -970,7 +1002,7 @@
 
   <!-- ==================== MODAL: TURNO (NUEVO / EDITAR) ==================== -->
   <div class="modal-backdrop hidden" id="modal-turno">
-    <div class="modal-panel sm">
+    <div class="modal-panel">
       <div class="modal-header">
         <h3 class="modal-title" id="modal-turno-title">Agendar Turno</h3>
         <button type="button" class="btn btn-ghost btn-sm" data-action="close-modal" data-modal="modal-turno">✕</button>
@@ -978,10 +1010,69 @@
       <form class="modal-form" id="form-turno">
         <div class="modal-body">
           <input type="hidden" id="t-id" />
-          <div class="field">
-            <label for="t-vehicle">Vehículo registrado (opcional)</label>
-            <select class="select" id="t-vehicle"></select>
+          <input type="hidden" id="t-vehicle" />
+          <input type="hidden" id="t-is-new-vehicle" value="0" />
+
+          <!-- Buscador de vehículos o alta rápida de vehículo nuevo -->
+          <div class="field" id="t-veh-search-wrap">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <label for="t-veh-search">Buscar vehículo registrado</label>
+              <button type="button" class="btn btn-secondary btn-sm" data-action="turno-toggle-new-vehicle">+ Vehículo nuevo</button>
+            </div>
+            <input class="input" id="t-veh-search" type="search" placeholder="🔍 Buscar por patente, dueño, marca o modelo..." autocomplete="off" />
+            <div id="t-veh-selected" class="hidden" style="margin-top:6px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:9px; background:var(--accent-soft); border:1px solid var(--accent); font-size:13px;">
+              <span id="t-veh-selected-label" style="font-weight:600;"></span>
+              <button type="button" class="btn btn-ghost btn-sm" style="padding:2px 8px; min-height:26px;" data-action="clear-turno-vehicle">✕ Quitar</button>
+            </div>
+            <div id="t-veh-results" class="turno-search-results hidden"></div>
           </div>
+
+          <!-- Formulario integrado para vehículo nuevo -->
+          <div class="subbox hidden" id="t-new-veh-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="subbox-title">🚗 Nuevo vehículo (se agregará automáticamente)</div>
+              <button type="button" class="btn btn-secondary btn-sm" data-action="turno-cancel-new-vehicle">🔍 Buscar existente</button>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="t-nv-patente">Patente *</label>
+                <input class="input" id="t-nv-patente" placeholder="Ej: AD 123 BC" style="text-transform:uppercase; font-weight:700;" />
+              </div>
+              <div class="field">
+                <label for="t-nv-km">Kilometraje actual</label>
+                <input class="input" id="t-nv-km" type="number" min="0" step="1" placeholder="Ej: 85000" />
+              </div>
+              <div class="field">
+                <label for="t-nv-marca">Marca *</label>
+                <input class="input" id="t-nv-marca" placeholder="Ej: Volkswagen" />
+              </div>
+              <div class="field">
+                <label for="t-nv-modelo">Modelo *</label>
+                <input class="input" id="t-nv-modelo" placeholder="Ej: Gol Trend" />
+              </div>
+              <div class="field">
+                <label for="t-nv-anio">Año</label>
+                <input class="input" id="t-nv-anio" type="number" min="1950" max="2035" placeholder="Ej: 2019" />
+              </div>
+              <div class="field">
+                <label for="t-nv-dueno">Nombre del dueño *</label>
+                <input class="input" id="t-nv-dueno" placeholder="Ej: Juan Pérez" />
+              </div>
+              <div class="field">
+                <label for="t-nv-tel">WhatsApp / Teléfono</label>
+                <input class="input" id="t-nv-tel" type="tel" placeholder="Ej: 0230 15 4698697" />
+              </div>
+              <div class="field">
+                <label for="t-nv-email">Email del cliente (opcional)</label>
+                <input class="input" id="t-nv-email" type="email" placeholder="cliente@mail.com" />
+              </div>
+              <div class="field full">
+                <label for="t-nv-notas">Notas del vehículo (opcional)</label>
+                <textarea class="textarea" id="t-nv-notas" style="min-height:60px;" placeholder="Ej: Motor 1.6 16v, nafta/GNC..."></textarea>
+              </div>
+            </div>
+          </div>
+
           <div class="form-grid">
             <div class="field">
               <label for="t-fecha">Fecha *</label>
@@ -992,20 +1083,24 @@
               <input class="input" id="t-hora" type="time" value="09:00" required />
             </div>
           </div>
-          <div class="field">
-            <label for="t-cliente">Cliente *</label>
-            <input class="input" id="t-cliente" placeholder="Nombre del cliente" required />
-          </div>
-          <div class="form-grid">
+
+          <div id="t-manual-client-fields" style="display:flex; flex-direction:column; gap:12px;">
             <div class="field">
-              <label for="t-patente">Patente / Vehículo</label>
-              <input class="input" id="t-patente" placeholder="Ej: AD 123 BC · Gol" />
+              <label for="t-cliente">Cliente *</label>
+              <input class="input" id="t-cliente" placeholder="Nombre del cliente" required />
             </div>
-            <div class="field">
-              <label for="t-tel">WhatsApp</label>
-              <input class="input" id="t-tel" type="tel" placeholder="Ej: 11 5555 4444" />
+            <div class="form-grid">
+              <div class="field">
+                <label for="t-patente">Patente / Vehículo</label>
+                <input class="input" id="t-patente" placeholder="Ej: AD 123 BC · Gol" />
+              </div>
+              <div class="field">
+                <label for="t-tel">WhatsApp</label>
+                <input class="input" id="t-tel" type="tel" placeholder="Ej: 11 5555 4444" />
+              </div>
             </div>
           </div>
+
           <div class="field">
             <label for="t-motivo">Motivo / Trabajo a realizar *</label>
             <input class="input" id="t-motivo" placeholder="Ej: Diagnóstico luz check engine" required />
@@ -1090,7 +1185,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.10';
+      const APP_VERSION = '1.12';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1151,9 +1246,11 @@
         '      return jsonOut_({ ok: true, updatedAt: Date.now() });',
         '    }',
         '    if (action === "createCalendarEvent") {',
-        '      var cal = (body.gcalId && body.gcalId !== "primary") ? CalendarApp.getCalendarById(body.gcalId) : CalendarApp.getDefaultCalendar();',
-        '      if (!cal) return jsonOut_({ ok: false, error: "Calendario no encontrado" });',
+        '      var calId = String(body.gcalId || "").trim();',
+        '      var cal = (calId && calId !== "primary") ? CalendarApp.getCalendarById(calId) : CalendarApp.getDefaultCalendar();',
+        '      if (!cal) return jsonOut_({ ok: false, error: "Calendario no encontrado: " + calId });',
         '      var start = new Date(body.startIso);',
+        '      if (isNaN(start.getTime())) return jsonOut_({ ok: false, error: "Fecha u hora inválida: " + body.startIso });',
         '      var end = new Date(start.getTime() + 60 * 60 * 1000);',
         '      cal.createEvent(body.title, start, end, { description: body.description || "" });',
         '      return jsonOut_({ ok: true });',
@@ -1279,7 +1376,7 @@
         '  if (shTur && shTur.getLastRow() > 1) {',
         '    shTur.getRange(2, 1, shTur.getLastRow() - 1, 10).getValues().forEach(function(r) {',
         '      if (!r[0]) return;',
-        '      turnos.push({ id: String(r[0]), vehicleId: String(r[1] || ""), fecha: formatSheetDate_(r[2]), hora: String(r[3] || "09:00"), cliente: String(r[4] || ""), patente: String(r[5] || ""), telefono: String(r[6] || ""), motivo: String(r[7] || ""), done: String(r[8]) === "1" || r[8] === true, reminded: String(r[9]) === "1" || r[9] === true });',
+        '      turnos.push({ id: String(r[0]), vehicleId: String(r[1] || ""), fecha: formatSheetDate_(r[2]), hora: formatSheetTime_(r[3]), cliente: String(r[4] || ""), patente: String(r[5] || ""), telefono: String(r[6] || ""), motivo: String(r[7] || ""), done: String(r[8]) === "1" || r[8] === true, reminded: String(r[9]) === "1" || r[9] === true });',
         '    });',
         '  }',
         '  return {',
@@ -1303,6 +1400,13 @@
         '  if (!val) return "";',
         '  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), "yyyy-MM-dd");',
         '  return String(val).slice(0, 10);',
+        '}',
+        '',
+        'function formatSheetTime_(val) {',
+        '  if (!val) return "09:00";',
+        '  if (val instanceof Date) return Utilities.formatDate(val, Session.getScriptTimeZone(), "HH:mm");',
+        '  var m = String(val).match(/(\\d{1,2}:\\d{2})/);',
+        '  return m ? (m[1].length === 4 ? "0" + m[1] : m[1]) : "09:00";',
         '}'
       ].join('\n');
 
@@ -2288,23 +2392,44 @@
         createCalendarEvent: function (turno) {
           if (!this.isConfigured() || !turno || !turno.fecha) return;
           const cfg = StorageService.getConfig();
-          const startIso = turno.fecha + 'T' + (turno.hora || '09:00') + ':00';
+          const dateParts = String(turno.fecha).slice(0, 10).split('-');
+          const timeMatch = String(turno.hora || '09:00').match(/(\d{1,2}):(\d{2})/);
+          const hh = timeMatch ? Number(timeMatch[1]) : 9;
+          const mm = timeMatch ? Number(timeMatch[2]) : 0;
+          const localStart = new Date(
+            Number(dateParts[0]),
+            Number(dateParts[1]) - 1,
+            Number(dateParts[2]),
+            hh,
+            mm,
+            0
+          );
+          if (isNaN(localStart.getTime())) {
+            showToast('Fecha u hora del turno inválida para Calendar', 'error');
+            return;
+          }
           fetch(cfg.gasWebhookUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               action: 'createCalendarEvent',
-              gcalId: cfg.gcalId || 'primary',
+              gcalId: String(cfg.gcalId || 'primary').trim() || 'primary',
               title: 'Turno: ' + (turno.cliente || '') + (turno.patente ? (' · ' + turno.patente) : ''),
-              startIso: startIso,
+              startIso: localStart.toISOString(),
               description: (turno.motivo || '') + (turno.telefono ? ('\nTel: ' + turno.telefono) : '')
             })
           })
           .then(function (r) { return r.json(); })
           .then(function (res) {
-            if (res && res.ok) showToast('Agendado en Google Calendar ✓', 'success');
+            if (res && res.ok) {
+              showToast('Agendado en Google Calendar ✓', 'success');
+            } else {
+              showToast('Error al agendar en Calendar: ' + ((res && res.error) || 'Respuesta inválida'), 'error');
+            }
           })
-          .catch(function () {});
+          .catch(function (err) {
+            showToast('Error de conexión con Calendar: ' + (err && err.message ? err.message : 'Sin respuesta'), 'error');
+          });
         },
         sendJobEmail: function (to, subject, body) {
           if (!this.isConfigured() || !to) return;
@@ -3411,12 +3536,11 @@
         document.getElementById('w-vehicle-id').value = v.id;
         document.getElementById('w-job-id').value = isEdit ? job.id : '';
         document.getElementById('w-fecha').value = isEdit ? (job.fecha || toISODate(new Date())) : toISODate(new Date());
-        document.getElementById('w-km').value = isEdit ? (job.km || '') : (v.km || '');
-        document.getElementById('w-costo').value = isEdit ? (job.costo || '') : '';
+        document.getElementById('w-km').value = isEdit ? (job.km != null && job.km !== 0 ? job.km : '') : (v.km || '');
         document.getElementById('w-chk-service').checked = isEdit ? Boolean(job.hasService) : true;
         document.getElementById('w-chk-repair').checked = isEdit ? Boolean(job.hasRepair) : false;
-        document.getElementById('w-aceite').value = isEdit ? (job.aceite || '') : '';
 
+        document.getElementById('w-aceite').value = isEdit ? (job.aceite || '') : '';
         const filtros = isEdit && Array.isArray(job.filtros) ? job.filtros : null;
         document.getElementById('w-f-aceite').checked = isEdit ? (filtros ? filtros.indexOf('Aceite') >= 0 : false) : true;
         document.getElementById('w-f-aire').checked = isEdit ? (filtros ? filtros.indexOf('Aire') >= 0 : false) : true;
@@ -3428,46 +3552,50 @@
         document.getElementById('w-rep-garantia').value = isEdit ? (job.repGarantia || '') : '';
 
         const repList = document.getElementById('w-repuestos-list');
-        let existingRepSum = 0;
         if (repList) {
           repList.innerHTML = '';
           if (isEdit && Array.isArray(job.repuestos)) {
-            job.repuestos.forEach(function (rp) {
-              existingRepSum += Number(rp.costo) || 0;
-              addRepuestoRow(rp.nombre, rp.costo);
-            });
+            job.repuestos.forEach(function (rp) { addRepuestoRow(rp.nombre, rp.costo); });
           }
         }
-        const manoObraVal = isEdit
-          ? (job.manoObra != null ? Number(job.manoObra) : Math.max(0, (Number(job.costo) || 0) - existingRepSum))
+        const repSum = isEdit && Array.isArray(job.repuestos)
+          ? job.repuestos.reduce(function (s, rp) { return s + (Number(rp.costo) || 0); }, 0)
           : 0;
-        document.getElementById('w-mano-obra').value = manoObraVal > 0 ? String(manoObraVal) : '';
+        let moInitial = '';
+        if (isEdit) {
+          if (job.manoObra != null && job.manoObra !== '') {
+            moInitial = Number(job.manoObra) > 0 ? String(job.manoObra) : '';
+          } else if (Number(job.costo) > 0) {
+            const diff = Math.max(0, Number(job.costo) - repSum);
+            moInitial = diff > 0 ? String(diff) : '';
+          }
+        }
+        document.getElementById('w-mano-obra').value = moInitial;
 
-        const pagoList = document.getElementById('w-pagos-list');
-        if (pagoList) {
-          pagoList.innerHTML = '';
+        const pagosList = document.getElementById('w-pagos-list');
+        if (pagosList) {
+          pagosList.innerHTML = '';
           if (isEdit && Array.isArray(job.pagos)) {
             job.pagos.forEach(function (pg) { addPagoRow(pg.fecha, pg.monto, pg.nota, pg.id); });
           }
         }
-        updateWorkTotals();
 
         const pendList = document.getElementById('w-pendientes-list');
         if (pendList) pendList.innerHTML = '';
 
-        // Al editar, desactivar los avisos por defecto para corregir montos sin molestar al cliente
         const wspChk = document.getElementById('w-notify-wsp');
         const emailChk = document.getElementById('w-notify-email');
-        wspChk.disabled = !v.telefono;
-        wspChk.checked = !isEdit && Boolean(v.telefono);
-        emailChk.disabled = !v.ownerEmail;
-        emailChk.checked = !isEdit && Boolean(v.ownerEmail);
+        const hasPhone = Boolean(cleanPhoneAR(v.telefono));
+        const hasEmail = Boolean(v.ownerEmail && v.ownerEmail.trim());
+        wspChk.disabled = !hasPhone;
+        wspChk.checked = !isEdit && hasPhone;
+        emailChk.disabled = !hasEmail;
+        emailChk.checked = !isEdit && hasEmail;
         document.getElementById('w-notify-price').checked = true;
         document.getElementById('w-notify-note').value = isEdit ? (job.notaCliente || '') : '';
-
         const emailLbl = document.getElementById('w-notify-email-label');
         if (emailLbl) {
-          emailLbl.textContent = v.ownerEmail ? ('Enviar resumen a ' + v.ownerEmail) : 'Enviar resumen por Email (sin email cargado)';
+          emailLbl.textContent = hasEmail ? ('Enviar resumen a ' + v.ownerEmail) : 'Enviar resumen por Email (sin email cargado)';
         }
 
         if (isEdit) {
@@ -3476,8 +3604,75 @@
         } else {
           autoUpdateNextServiceFields();
         }
+
         syncWorkModalSections();
+        updateWorkTotals();
         openModal('modal-work');
+      }
+
+      function updateTurnoSelectedVehicleUI() {
+        const vid = document.getElementById('t-vehicle').value;
+        const box = document.getElementById('t-veh-selected');
+        const lbl = document.getElementById('t-veh-selected-label');
+        if (!box || !lbl) return;
+        const v = vid ? StorageService.getVehicleById(vid) : null;
+        if (v) {
+          lbl.textContent = '🚗 ' + formatPlateText(v.patente) + ' · ' + v.marca + ' ' + v.modelo + ' (' + v.dueno + ')';
+          box.classList.remove('hidden');
+        } else {
+          lbl.textContent = '';
+          box.classList.add('hidden');
+        }
+      }
+
+      function renderTurnoVehicleSearchResults(query) {
+        const box = document.getElementById('t-veh-results');
+        if (!box) return;
+        const q = String(query || '').trim().toLowerCase();
+        const vehicles = StorageService.load().vehicles || [];
+        const matches = vehicles.filter(function (v) {
+          if (!q) return true;
+          const hay = [v.patente, v.marca, v.modelo, v.dueno, v.telefono, v.anio].join(' ').toLowerCase();
+          return hay.indexOf(q) >= 0;
+        }).slice(0, 12);
+
+        let html = matches.map(function (v) {
+          return '<button type="button" class="turno-search-item" data-action="select-turno-vehicle" data-id="' + esc(v.id) + '">' +
+            '<span><strong>' + esc(formatPlateText(v.patente) || 'SIN PATENTE') + '</strong> · ' + esc(v.marca + ' ' + v.modelo) + '</span>' +
+            '<span style="color:var(--text-muted); font-size:12px;">' + esc(v.dueno || '') + '</span>' +
+          '</button>';
+        }).join('');
+
+        if (!matches.length) {
+          html = '<div style="padding:8px 10px; font-size:12.5px; color:var(--text-muted);">No encontramos vehículos con "' + esc(query) + '".</div>';
+        }
+        html += '<button type="button" class="turno-search-item" style="border-top:1px solid var(--border); color:var(--accent-text); font-weight:700;" data-action="turno-toggle-new-vehicle">+ Cargar vehículo nuevo y agregarlo al taller</button>';
+        box.innerHTML = html;
+        box.classList.remove('hidden');
+      }
+
+      function setTurnoNewVehicleMode(isNew) {
+        const active = Boolean(isNew);
+        document.getElementById('t-is-new-vehicle').value = active ? '1' : '0';
+        document.getElementById('t-veh-search-wrap').classList.toggle('hidden', active);
+        document.getElementById('t-new-veh-box').classList.toggle('hidden', !active);
+        document.getElementById('t-manual-client-fields').classList.toggle('hidden', active);
+
+        document.getElementById('t-cliente').required = !active;
+        document.getElementById('t-nv-patente').required = active;
+        document.getElementById('t-nv-marca').required = active;
+        document.getElementById('t-nv-modelo').required = active;
+        document.getElementById('t-nv-dueno').required = active;
+
+        if (active) {
+          document.getElementById('t-vehicle').value = '';
+          document.getElementById('t-veh-results').classList.add('hidden');
+          updateTurnoSelectedVehicleUI();
+          setTimeout(function () {
+            const p = document.getElementById('t-nv-patente');
+            if (p) p.focus();
+          }, 50);
+        }
       }
 
       function openTurnoModal(turnoId) {
@@ -3485,15 +3680,20 @@
         const t = turnoId ? (db.turnos || []).find(function (x) { return x.id === turnoId; }) : null;
         document.getElementById('modal-turno-title').textContent = t ? 'Editar Turno' : 'Agendar Turno';
         document.getElementById('t-id').value = t ? t.id : '';
+        document.getElementById('t-vehicle').value = t ? (t.vehicleId || '') : '';
+        document.getElementById('t-veh-search').value = '';
+        document.getElementById('t-veh-results').classList.add('hidden');
 
-        const sel = document.getElementById('t-vehicle');
-        sel.innerHTML = '<option value="">— Cliente nuevo / sin vincular —</option>' +
-          (db.vehicles || []).map(function (v) {
-            return '<option value="' + esc(v.id) + '" ' + (t && t.vehicleId === v.id ? 'selected' : '') + '>' + esc(formatPlateText(v.patente) + ' · ' + v.marca + ' ' + v.modelo + ' (' + v.dueno + ')') + '</option>';
-          }).join('');
+        ['t-nv-patente', 't-nv-km', 't-nv-marca', 't-nv-modelo', 't-nv-anio', 't-nv-dueno', 't-nv-tel', 't-nv-email', 't-nv-notas'].forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) el.value = '';
+        });
+        setTurnoNewVehicleMode(false);
+        updateTurnoSelectedVehicleUI();
 
         document.getElementById('t-fecha').value = t ? t.fecha : toISODate(new Date());
-        document.getElementById('t-hora').value = t ? (t.hora || '09:00') : '09:00';
+        const horaMatch = t && t.hora ? String(t.hora).match(/(\d{1,2}):(\d{2})/) : null;
+        document.getElementById('t-hora').value = horaMatch ? (horaMatch[1].padStart(2, '0') + ':' + horaMatch[2]) : '09:00';
         document.getElementById('t-cliente').value = t ? (t.cliente || '') : '';
         document.getElementById('t-patente').value = t ? (t.patente || '') : '';
         document.getElementById('t-tel').value = t ? (t.telefono || '') : '';
@@ -3624,6 +3824,24 @@
             showToast('Pendiente marcado como resuelto', 'success');
           } else if (action === 'open-turno-modal') {
             openTurnoModal(target.getAttribute('data-id'));
+          } else if (action === 'select-turno-vehicle') {
+            const v = StorageService.getVehicleById(target.getAttribute('data-id'));
+            if (v) {
+              document.getElementById('t-vehicle').value = v.id;
+              document.getElementById('t-veh-search').value = '';
+              document.getElementById('t-veh-results').classList.add('hidden');
+              document.getElementById('t-cliente').value = v.dueno || '';
+              document.getElementById('t-patente').value = formatPlateText(v.patente) + ' · ' + v.marca + ' ' + v.modelo;
+              document.getElementById('t-tel').value = v.telefono || '';
+              updateTurnoSelectedVehicleUI();
+            }
+          } else if (action === 'clear-turno-vehicle') {
+            document.getElementById('t-vehicle').value = '';
+            updateTurnoSelectedVehicleUI();
+          } else if (action === 'turno-toggle-new-vehicle') {
+            setTurnoNewVehicleMode(true);
+          } else if (action === 'turno-cancel-new-vehicle') {
+            setTurnoNewVehicleMode(false);
           } else if (action === 'toggle-turno-done') {
             StorageService.toggleTurnoField(target.getAttribute('data-id'), 'done');
             renderAll();
@@ -3773,6 +3991,14 @@
             (e.target.classList && e.target.classList.contains('pr-rep-costo-input'))
           ) {
             updatePresupuestoTotals();
+          } else if (e.target.id === 't-veh-search') {
+            renderTurnoVehicleSearchResults(e.target.value);
+          }
+        });
+
+        document.addEventListener('focusin', function (e) {
+          if (e.target && e.target.id === 't-veh-search') {
+            renderTurnoVehicleSearchResults(e.target.value);
           }
         });
 
@@ -3786,13 +4012,6 @@
           } else if (e.target.id === 'sel-income-month') {
             UIState.incomeMonth = e.target.value;
             renderAll();
-          } else if (e.target.id === 't-vehicle') {
-            const v = StorageService.getVehicleById(e.target.value);
-            if (v) {
-              document.getElementById('t-cliente').value = v.dueno || '';
-              document.getElementById('t-patente').value = formatPlateText(v.patente) + ' · ' + v.marca + ' ' + v.modelo;
-              document.getElementById('t-tel').value = v.telefono || '';
-            }
           } else if (e.target.id === 'inp-logo-file') {
             const file = e.target.files && e.target.files[0];
             if (!file) return;
@@ -4027,20 +4246,44 @@
         // Submit: Turno (Nuevo / Editar)
         document.getElementById('form-turno').addEventListener('submit', function (e) {
           e.preventDefault();
+          const isNewVeh = document.getElementById('t-is-new-vehicle').value === '1';
+          let vehicleId = document.getElementById('t-vehicle').value;
+          let cliente = document.getElementById('t-cliente').value.trim();
+          let patente = document.getElementById('t-patente').value.trim();
+          let telefono = document.getElementById('t-tel').value.trim();
+
+          if (isNewVeh) {
+            const newVeh = StorageService.saveVehicle({
+              patente: formatPlateText(document.getElementById('t-nv-patente').value),
+              km: Number(document.getElementById('t-nv-km').value) || 0,
+              marca: document.getElementById('t-nv-marca').value.trim(),
+              modelo: document.getElementById('t-nv-modelo').value.trim(),
+              anio: document.getElementById('t-nv-anio').value.trim(),
+              dueno: document.getElementById('t-nv-dueno').value.trim(),
+              telefono: document.getElementById('t-nv-tel').value.trim(),
+              ownerEmail: document.getElementById('t-nv-email').value.trim(),
+              notas: document.getElementById('t-nv-notas').value.trim()
+            });
+            vehicleId = newVeh.id;
+            cliente = newVeh.dueno;
+            patente = formatPlateText(newVeh.patente) + ' · ' + newVeh.marca + ' ' + newVeh.modelo;
+            telefono = newVeh.telefono || '';
+          }
+
           const turno = StorageService.saveTurno({
             id: document.getElementById('t-id').value.trim(),
-            vehicleId: document.getElementById('t-vehicle').value,
+            vehicleId: vehicleId,
             fecha: document.getElementById('t-fecha').value,
             hora: document.getElementById('t-hora').value,
-            cliente: document.getElementById('t-cliente').value.trim(),
-            patente: document.getElementById('t-patente').value.trim(),
-            telefono: document.getElementById('t-tel').value.trim(),
+            cliente: cliente,
+            patente: patente,
+            telefono: telefono,
             motivo: document.getElementById('t-motivo').value.trim()
           });
           const syncGcal = document.getElementById('t-sync-gcal').checked;
           closeModal('modal-turno');
           renderAll();
-          showToast('Turno guardado ✓', 'success');
+          showToast(isNewVeh ? 'Vehículo agregado y turno guardado ✓' : 'Turno guardado ✓', 'success');
           if (syncGcal) CloudSync.createCalendarEvent(turno);
         });
 
