@@ -1185,7 +1185,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.17';
+      const APP_VERSION = '1.18';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1253,6 +1253,9 @@
         '      if (isNaN(start.getTime())) return jsonOut_({ ok: false, error: "Fecha u hora inválida: " + body.startIso });',
         '      var end = new Date(start.getTime() + 60 * 60 * 1000);',
         '      var createdEv = cal.createEvent(body.title, start, end, { description: body.description || "" });',
+        '      if (createdEv && body.turnoId) {',
+        '        try { createdEv.setTag("mecanicapp_turno_id", String(body.turnoId)); } catch (tagErr) {}',
+        '      }',
         '      return jsonOut_({ ok: true, eventId: createdEv ? createdEv.getId() : "" });',
         '    }',
         '    if (action === "deleteCalendarEvent") {',
@@ -1260,18 +1263,36 @@
         '      var delCal = (delCalId && delCalId !== "primary") ? CalendarApp.getCalendarById(delCalId) : CalendarApp.getDefaultCalendar();',
         '      if (!delCal) return jsonOut_({ ok: false, error: "Calendario no encontrado: " + delCalId });',
         '      var deleted = false;',
-        '      if (body.eventId) {',
-        '        var evById = delCal.getEventById(String(body.eventId));',
-        '        if (evById) { evById.deleteEvent(); deleted = true; }',
+        '      var targetEventId = String(body.eventId || "").trim();',
+        '      var targetTurnoId = String(body.turnoId || "").trim();',
+        '      var targetTitle = String(body.title || "").trim().toLowerCase();',
+        '      var targetCliente = String(body.cliente || "").trim().toLowerCase();',
+        '      if (targetEventId) {',
+        '        try {',
+        '          var evById = delCal.getEventById(targetEventId);',
+        '          if (evById) { evById.deleteEvent(); deleted = true; }',
+        '        } catch (idErr) {}',
         '      }',
         '      if (!deleted && body.startIso) {',
         '        var delStart = new Date(body.startIso);',
         '        if (!isNaN(delStart.getTime())) {',
-        '          var delEnd = new Date(delStart.getTime() + 60 * 60 * 1000);',
-        '          var evs = delCal.getEvents(delStart, delEnd);',
+        '          var winStart = new Date(delStart.getTime() - 12 * 60 * 60 * 1000);',
+        '          var winEnd = new Date(delStart.getTime() + 24 * 60 * 60 * 1000);',
+        '          var evs = delCal.getEvents(winStart, winEnd);',
         '          for (var i = 0; i < evs.length; i++) {',
-        '            if (!body.title || evs[i].getTitle() === body.title) {',
-        '              evs[i].deleteEvent();',
+        '            var ev = evs[i];',
+        '            var evId = "";',
+        '            var evTag = "";',
+        '            try { evId = String(ev.getId() || "").trim(); } catch (e1) {}',
+        '            try { evTag = String(ev.getTag("mecanicapp_turno_id") || "").trim(); } catch (e2) {}',
+        '            var evTitle = String(ev.getTitle() || "").trim().toLowerCase();',
+        '            var sameTime = Math.abs(ev.getStartTime().getTime() - delStart.getTime()) < 5 * 60 * 1000;',
+        '            var matchById = Boolean(targetEventId && evId === targetEventId);',
+        '            var matchByTag = Boolean(targetTurnoId && evTag === targetTurnoId);',
+        '            var matchByTitle = Boolean(targetTitle && evTitle === targetTitle);',
+        '            var matchByTimeAndClient = Boolean(sameTime && targetCliente && evTitle.indexOf(targetCliente) >= 0);',
+        '            if (matchById || matchByTag || matchByTitle || matchByTimeAndClient) {',
+        '              ev.deleteEvent();',
         '              deleted = true;',
         '              break;',
         '            }',
@@ -2866,6 +2887,7 @@
             body: JSON.stringify({
               action: 'createCalendarEvent',
               gcalId: extractCalendarId(cfg.gcalId),
+              turnoId: turno.id || '',
               title: 'Turno: ' + (turno.cliente || '') + (turno.patente ? (' · ' + turno.patente) : ''),
               startIso: localStart.toISOString(),
               description: (turno.motivo || '') + (turno.telefono ? ('\nTel: ' + turno.telefono) : '')
@@ -2913,6 +2935,8 @@
               action: 'deleteCalendarEvent',
               gcalId: extractCalendarId(cfg.gcalId),
               eventId: turno.gcalEventId || '',
+              turnoId: turno.id || '',
+              cliente: turno.cliente || '',
               title: 'Turno: ' + (turno.cliente || '') + (turno.patente ? (' · ' + turno.patente) : ''),
               startIso: startIso
             })
@@ -2921,6 +2945,8 @@
           .then(function (res) {
             if (res && res.ok && res.deleted) {
               showToast('Evento eliminado de Google Calendar ✓', 'success');
+            } else if (res && res.ok && !res.deleted) {
+              showToast('Turno borrado en la app (no se encontró el evento en Calendar)', 'warning');
             } else if (res && !res.ok) {
               showToast('Error al eliminar de Calendar: ' + (res.error || 'Respuesta inválida'), 'error');
             }
