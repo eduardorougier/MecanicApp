@@ -1185,7 +1185,7 @@
        * ========================================================================= */
       const STORAGE_KEY = 'mecanicapp_db_v3';
       const ADMIN_PIN = '1342';
-      const APP_VERSION = '1.14';
+      const APP_VERSION = '1.15';
 
       const OFFICIAL_LOGO_SVG =
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
@@ -1507,14 +1507,22 @@
         const vehiculo = [v.marca, v.modelo].filter(Boolean).join(' ') || 'vehículo';
         const patente = formatPlateText(v.patente) || 'tu auto';
         const direccion = (cfg && cfg.tallerAddress) ? ('📍 ' + cfg.tallerAddress) : '';
-        return tpl
+        const mapsUrl = (cfg && cfg.tallerMapsUrl) ? String(cfg.tallerMapsUrl).trim() : '';
+        const mapsLine = mapsUrl ? ('🗺️ Ubicación en Google Maps: ' + mapsUrl) : '';
+        const hasMapsVar = /\{maps\}/i.test(tpl);
+        let msg = tpl
           .replace(/\{dueno\}/gi, (v.dueno || 'cliente').trim())
           .replace(/\{vehiculo\}/gi, vehiculo)
           .replace(/\{patente\}/gi, patente)
           .replace(/\{taller\}/gi, (cfg && cfg.tallerName) ? cfg.tallerName : 'MecanicApp')
           .replace(/\{direccion\}/gi, direccion)
+          .replace(/\{maps\}/gi, mapsLine)
           .replace(/\n{3,}/g, '\n\n')
           .trim();
+        if (!hasMapsVar && mapsLine) {
+          msg += '\n' + mapsLine;
+        }
+        return msg;
       }
 
       function buildJobSummaryText(v, j, cfg, includePrice) {
